@@ -1,8 +1,9 @@
-"""Simulador da Linha 1-Azul (Metrô de São Paulo) para teste de estresse do framework MCS.
+"""
+Simulator for Line 1-Blue (São Paulo Metro) designed for stress-testing the MCS framework.
 
-Modela a dinâmica física de 23 estações (Tucuruvi -> Jabaquara), acoplamento de dwell time,
-formação de train bunching e a penalidade temporal Phi(Delta t, y) quando T_max é definido
-como o percentil 95 do SLA de headway entre trens (~135 s).
+It models the physical dynamics of 23 stations (Tucuruvi → Jabaquara), including dwell times,
+train bunching, and the temporal coincidence function Phi(Delta t, y), with T_max
+defined as the 95th percentile of the headway SLA between trains (~135 s).
 """
 
 from __future__ import annotations
@@ -19,14 +20,14 @@ from typing import Dict, List, Tuple
 DATA_PATH = Path(__file__).parent / "linha1_azul_data.json"
 OUT_PATH = Path(__file__).parent / "results_linha1_azul.json"
 
-DT = 5.0  # passo de simulação (segundos)
-WARMUP_S = 900.0  # 15 min de aquecimento
-EVAL_S = 4500.0  # 75 min de avaliação em horário de pico
+DT = 5.0  # simulation time step (seconds)
+WARMUP_S = 900.0  # 15 min warm-up
+EVAL_S = 4500.0  # 75 min evaluation during peak hours
 TOTAL_S = WARMUP_S + EVAL_S
 
 
 def poisson_sample(lam: float, rng: random.Random) -> int:
-    """Amostragem exata de Poisson (Knuth) para taxas baixas/médias."""
+    """Exact Poisson sampling (Knuth) for low/medium rates."""
     if lam <= 0.0:
         return 0
     if lam > 30.0:
@@ -41,7 +42,7 @@ def poisson_sample(lam: float, rng: random.Random) -> int:
 
 
 def percentile(values: List[float], p: float) -> float:
-    """Calcula o percentil p (0-100) com interpolação linear."""
+    """Percentile calculation (0-100) with linear interpolation."""
     if not values:
         return 0.0
     s = sorted(values)
@@ -78,7 +79,7 @@ class PolicySpec:
 
 POLICIES: Dict[str, PolicySpec] = {
     "no_control": PolicySpec(
-        name="Sem Controle (Dispatch Cego)",
+        name="No Control (Blind Dispatch)",
         num_signals=0,
         signal_keys=[],
         base_latency_s=0.5,
@@ -87,7 +88,7 @@ POLICIES: Dict[str, PolicySpec] = {
         hysteresis_delta=0.0,
     ),
     "full_context": PolicySpec(
-        name="Contexto Completo (S, n=7)",
+        name="Full Context (S, n=7)",
         num_signals=7,
         signal_keys=[
             "s1_h_front",
@@ -104,7 +105,7 @@ POLICIES: Dict[str, PolicySpec] = {
         hysteresis_delta=0.0,
     ),
     "mcs_star": PolicySpec(
-        name="Núcleo Mínimo (MCS*, k=4)",
+        name="Minimum Context Signals (MCS*, k=4)",
         num_signals=4,
         signal_keys=[
             "s1_h_front",
@@ -123,7 +124,7 @@ POLICIES: Dict[str, PolicySpec] = {
 def compute_monthly_opex(
     data: dict, signal_keys: List[str], decisions_in_eval: int
 ) -> Tuple[float, Dict[str, float]]:
-    """Calcula OPEX mensal paramétrico (USD/mês) para um conjunto de sinais."""
+    """Calculates parametric monthly OPEX (USD/month) for a set of signals."""
     meta = data["metadata"]
     num_stations = len(data["stations"])
     op_hours = float(meta["operating_hours_per_day"]) * float(meta["operating_days_per_month"])
@@ -164,17 +165,17 @@ class SimResult:
 def sample_control_latency(
     spec: PolicySpec, scenario: str, rng: random.Random
 ) -> float:
-    """Amostra latência operacional total do ciclo (telemetria + pipeline + CCO + atuação)."""
-    if spec.name.startswith("Sem Controle"):
+    """Measures total operational cycle latency (telemetry + pipeline + CCO + actuation)."""
+    if spec.name.startswith("No Control"):
         return 0.5
-    if spec.name.startswith("Núcleo Mínimo"):
+    if spec.name.startswith("Minimum Context Signals"):
         return max(0.8, rng.gauss(spec.base_latency_s, 0.4))
 
-    # Contexto Completo (S): sofre com tail latency de joins históricos/APIs e validação humana CCO
-    if scenario == "pico_nominal":
-        # Regime nominal: ~25s (raramente chega perto de 135s)
+    # Full Context (S): suffers from tail latency in historical joins/APIs and human validation by the CCO
+    if scenario == "nominal_peak":
+        # Nominal duration: ~25s (rarely approaches 135s)
         return spec.base_latency_s * math.exp(rng.gauss(0.0, 0.30))
-    # Choque de demanda ou falha de sensor: fila cognitiva no CCO + contenção de pipeline
+    # Demand shock or sensor failure: cognitive queue at the CCO + pipeline containment
     return (spec.base_latency_s * 3.4) * math.exp(rng.gauss(0.0, spec.tail_sigma))
 
 
@@ -189,17 +190,17 @@ def choose_action(
     nominal_headway: float,
     prev_action: str,
 ) -> Tuple[str, float]:
-    """Seleciona ação discreta em A = {dispatch, hold, express} com histerese opcional."""
-    if spec.name.startswith("Sem Controle"):
+    """Selects a discrete action from A = {dispatch, hold, express}, with optional hysteresis."""
+    if spec.name.startswith("No Control"):
         return "dispatch", 0.0
 
-    # Guardrail 4 / Invariante s_5: se sensor de estação está mudo, não confiar em Q=0
+    # Guardrail 4 / s_5 Invariant: if the station sensor is silent, do not trust Q=0
     if sensor_stale and spec.uses_absence_invariant:
-        q_ratio = 0.65  # fallback conservador de pico na Sé
+        q_ratio = 0.65  # conservative fallback for peak load at Sé
     else:
         q_ratio = q_next_obs / q_max
 
-    # Score aditivo estilo EBM (Guardrail 1)
+    # EBM-style additive score (Guardrail 1)
     hold_score = 0.0
     if h_front < 0.78 * nominal_headway and h_back > 1.15 * nominal_headway:
         hold_score = min(1.0, (0.85 * nominal_headway - h_front) / 40.0 + 0.35)
@@ -217,13 +218,13 @@ def choose_action(
     }
     best_action = max(scores, key=scores.get)
 
-    # Guardrail 3: histerese para evitar oscilação na fronteira
+    # Guardrail 3: hysteresis to avoid oscillation at the boundary
     if best_action != prev_action and (scores[best_action] - scores[prev_action]) <= spec.hysteresis_delta:
         best_action = prev_action
 
     hold_extra = 0.0
     if best_action == "hold":
-        # Segura proporcionalmente à diferença de headway para equalizar espaçamento
+        # Holds proportionally to the headway difference to equalize spacing
         hold_extra = min(35.0, max(10.0, 0.45 * (h_back - h_front)))
 
     return best_action, hold_extra
@@ -251,7 +252,7 @@ def run_simulation(
     q_max = float(meta["platform_max_capacity_pax"])
     h_nom = float(meta["programmed_peak_headway_s"])
 
-    # 23 trens espaçados uniformemente a cada 120s (ciclo de 2760s)
+    # 23 trains spaced evenly every 120s (2760s cycle)
     num_trains = 23
     trains: List[Train] = []
     for k in range(num_trains):
@@ -280,7 +281,7 @@ def run_simulation(
     loss_phys_acc = 0.0
     loss_phi_acc = 0.0
 
-    kappa = 18.0  # escala da penalidade temporal Phi
+    kappa = 18.0  # scale of the temporal penalty Phi
     w_wait = 0.05
     w_crush = 0.015
     w_skip = 0.8
@@ -290,40 +291,40 @@ def run_simulation(
         t = step * DT
         in_eval = t >= WARMUP_S
 
-        # Taxa de chegada por estação conforme cenário
+        # Arrival rate per station according to scenario
         lambdas: List[float] = []
         for idx, st in enumerate(stations):
             lam = float(st["peak_lambda_pax_s"])
-            if scenario == "choque_demanda" and 1800.0 <= t <= 3600.0:
-                # Pico extremo em Luz (id 9) e Sé (id 11) — ex. evento + falha CPTM
+            if scenario == "demand_shock" and 1800.0 <= t <= 3600.0:
+                # Extreme peak at Luz (ID 9) and Sé (ID 11) — e.g., event + CPTM failure
                 if st["id"] in (9, 11):
                     lam *= 2.3
                 elif st["id"] in (10, 15, 16):
                     lam *= 1.4
             lambdas.append(lam)
 
-        # Falha silenciosa de sensor na Sé (idx 10) durante 15 min no cenário 3
-        sensor_failed_se = scenario == "falha_sensor" and (2100.0 <= t <= 3000.0)
+        # Silent sensor failure at Sé (idx 10) for 15 minutes in scenario 3
+        sensor_failed_se = scenario == "sensor_failure" and (2100.0 <= t <= 3000.0)
 
-        # 1) Chegada de passageiros nas plataformas
+        # 1) Arrival of passengers at the platforms
         for i in range(num_stations):
             arrivals = poisson_sample(lambdas[i] * DT, rng)
             queues[i] += arrivals
 
-        # 2) Perturbação inicial de dwell no cenário de choque de demanda (t = 1850s)
-        if scenario == "choque_demanda" and abs(t - 1850.0) < DT:
+        # 2) Initial dwell disturbance in the demand shock scenario (t = 1850s)
+        if scenario == "demand_shock" and abs(t - 1850.0) < DT:
             trains[5].dwell_remaining_s += 30.0
 
-        # 3) Dinâmica dos trens
+        # 3) Train dynamics
         for idx_t, tr in enumerate(trains):
             if tr.dwelling:
                 tr.dwell_remaining_s -= DT
                 if tr.dwell_remaining_s <= 0.0:
-                    # Fim do embarque base -> época de decisão t_0
+                    # End of base-level boarding -> decision time t_0
                     lead_tr = trains[(idx_t - 1) % num_trains]
                     tail_tr = trains[(idx_t + 1) % num_trains]
 
-                    # Headways aproximados em segundos ao longo do anel
+                    # Approximate headways in seconds along the ring.
                     cycle_s = num_stations * (run_time + 25.0)
                     pos_tr = tr.station_idx * (run_time + 25.0)
                     pos_lead = lead_tr.station_idx * (run_time + 25.0) - lead_tr.time_to_next_s
@@ -362,12 +363,12 @@ def run_simulation(
                             prev_action=tr.current_action,
                         )
 
-                    if in_eval and not spec.name.startswith("Sem Controle"):
+                    if in_eval and not spec.name.startswith("Out of Control"):
                         decisions += 1
                         latencies.append(dt_ctrl)
                         if timed_out:
                             timeouts += 1
-                            loss_phi_acc += 5000.0  # Timeout Fallback (Phi -> inf truncado)
+                            loss_phi_acc += 5000.0  # Timeout Fallback (Phi -> inf truncated)
                         else:
                             bar_lambda = sum(lambdas) / num_stations
                             loss_phi_acc += kappa * ((dt_ctrl / (t_max_s - dt_ctrl)) ** 2) * bar_lambda
@@ -376,7 +377,7 @@ def run_simulation(
                         tr.dwell_remaining_s = hold_extra
                         tr.current_action = "hold"
                     else:
-                        # Parte para próxima estação
+                        # Part to next station
                         tr.dwelling = False
                         tr.current_action = action
                         tr.time_to_next_s = run_time
@@ -393,18 +394,18 @@ def run_simulation(
                         headways.append(hw)
 
                     if tr.current_action == "express" and st_idx not in (0, 22):
-                        # Pula estação sem abrir portas
+                        # Skips station without opening doors
                         tr.current_action = "dispatch"
                         tr.station_idx = (st_idx + 1) % num_stations
                         tr.time_to_next_s = run_time
                     else:
-                        # Desembarque e embarque físicos (Eq. 2 e 3)
+                        # Physical disembarkation and boarding (Eq. 2 and 3)
                         alight_r = float(stations[st_idx]["alight_ratio"])
                         alighting = tr.load_pax * alight_r
                         tr.load_pax = max(0.0, tr.load_pax - alighting)
 
                         free_cap = max(0.0, c_train - tr.load_pax)
-                        # Janela efetiva de embarque ~20s-35s
+                        # Effective boarding window ~20s-35s
                         boarding = min(queues[st_idx], free_cap, gamma_door * 30.0)
                         queues[st_idx] = max(0.0, queues[st_idx] - boarding)
                         tr.load_pax += boarding
@@ -453,7 +454,7 @@ def run_simulation(
 
 
 def aggregate_mc(runs: List[SimResult]) -> Dict[str, float]:
-    """Calcula média e desvio-padrão sobre N execuções Monte Carlo."""
+    """Calculates mean and standard deviation over N Monte Carlo runs."""
     def ms(vals: List[float]) -> Tuple[float, float]:
         m = statistics.mean(vals)
         s = statistics.stdev(vals) if len(vals) > 1 else 0.0
@@ -494,7 +495,7 @@ def main() -> None:
     t_max_sla_p95 = float(data["metadata"]["sla_headway_p95_s"])
     n_seeds = 30
 
-    scenarios = ["pico_nominal", "choque_demanda", "falha_sensor"]
+    scenarios = ["nominal_peak", "demand_shock", "sensor_failure"]
     policy_keys = ["no_control", "full_context", "mcs_star"]
 
     mc_results: List[Dict[str, float]] = []
@@ -506,9 +507,9 @@ def main() -> None:
             ]
             mc_results.append(aggregate_mc(runs))
 
-    print(f"\n=== Monte Carlo (N={n_seeds} seeds) | Linha 1-Azul | T_max = {t_max_sla_p95:.0f}s | C_max = ${data['metadata']['monthly_opex_ceiling_usd']:.0f}/mês ===")
+    print(f"\n=== Monte Carlo (N={n_seeds} seeds) | Line 1-Blue | T_max = {t_max_sla_p95:.0f}s | C_max = ${data['metadata']['monthly_opex_ceiling_usd']:.0f}/month ===")
     header = (
-        f"{'Cenário':<16} {'Política':<28} {'Δt p95 (s)':<16} "
+        f"{'Scenario':<16} {'Policy':<28} {'Δt p95 (s)':<16} "
         f"{'Timeout %':<15} {'HW CV':<15} {'OPEX ($/mês)':<14} {'L_op med (méd±dp)':<22}"
     )
     print(header)
@@ -524,15 +525,15 @@ def main() -> None:
             f"{to_str:<15} {cv_str:<15} {op_str:<14} {lop_str:<22}"
         )
 
-    # Varredura de sensibilidade de T_max (N=30 seeds)
+    # T_max sensitivity sweep (N=30 seeds)
     sweep_t_max = [60.0, 90.0, 120.0, 135.0, 150.0, 180.0, 240.0]
     sweep_results = []
-    print(f"\n=== Sensibilidade a T_max (N={n_seeds} seeds, Cenário: choque_demanda) ===")
+    print(f"\n=== T_max sensitivity (N={n_seeds} seeds, Scenario: demand_shock) ===")
     print(f"{'T_max (s)':<10} {'S Timeout%':<16} {'S L_op med':<14} {'MCS* Timeout%':<16} {'MCS* L_op med':<14}")
     print("-" * 72)
     for tm in sweep_t_max:
-        runs_s = [run_simulation(data, "full_context", "choque_demanda", t_max_s=tm, seed=100 + s) for s in range(n_seeds)]
-        runs_m = [run_simulation(data, "mcs_star", "choque_demanda", t_max_s=tm, seed=100 + s) for s in range(n_seeds)]
+        runs_s = [run_simulation(data, "full_context", "demand_shock", t_max_s=tm, seed=100 + s) for s in range(n_seeds)]
+        runs_m = [run_simulation(data, "mcs_star", "demand_shock", t_max_s=tm, seed=100 + s) for s in range(n_seeds)]
         agg_s = aggregate_mc(runs_s)
         agg_m = aggregate_mc(runs_m)
         sweep_results.append({"t_max_s": tm, "full_context": agg_s, "mcs_star": agg_m})
@@ -555,7 +556,7 @@ def main() -> None:
         ),
         encoding="utf-8",
     )
-    print(f"\nResultados Monte Carlo salvos em: {OUT_PATH}")
+    print(f"\nMonte Carlo results saved to: {OUT_PATH}")
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
   "scenarios": [
     {
       "policy_key": "no_control",
-      "scenario": "pico_nominal",
+      "scenario": "nominal_peek",
       "t_max_s": 135.0,
       "n_seeds": 30,
       "p95_latency_mean": 0.0,
@@ -24,7 +24,7 @@
     },
     {
       "policy_key": "full_context",
-      "scenario": "pico_nominal",
+      "scenario": "nominal_peek",
       "t_max_s": 135.0,
       "n_seeds": 30,
       "p95_latency_mean": 40.99,
@@ -45,7 +45,7 @@
     },
     {
       "policy_key": "mcs_star",
-      "scenario": "pico_nominal",
+      "scenario": "nominal_peek",
       "t_max_s": 135.0,
       "n_seeds": 30,
       "p95_latency_mean": 3.16,
@@ -66,7 +66,7 @@
     },
     {
       "policy_key": "no_control",
-      "scenario": "choque_demanda",
+      "scenario": "demand_shock",
       "t_max_s": 135.0,
       "n_seeds": 30,
       "p95_latency_mean": 0.0,
@@ -87,7 +87,7 @@
     },
     {
       "policy_key": "full_context",
-      "scenario": "choque_demanda",
+      "scenario": "demand_shock",
       "t_max_s": 135.0,
       "n_seeds": 30,
       "p95_latency_mean": 243.52,
@@ -108,7 +108,7 @@
     },
     {
       "policy_key": "mcs_star",
-      "scenario": "choque_demanda",
+      "scenario": "demand_shock",
       "t_max_s": 135.0,
       "n_seeds": 30,
       "p95_latency_mean": 3.15,
@@ -129,7 +129,7 @@
     },
     {
       "policy_key": "no_control",
-      "scenario": "falha_sensor",
+      "scenario": "sensor_failure",
       "t_max_s": 135.0,
       "n_seeds": 30,
       "p95_latency_mean": 0.0,
@@ -150,7 +150,7 @@
     },
     {
       "policy_key": "full_context",
-      "scenario": "falha_sensor",
+      "scenario": "sensor_failure",
       "t_max_s": 135.0,
       "n_seeds": 30,
       "p95_latency_mean": 248.91,
@@ -171,7 +171,7 @@
     },
     {
       "policy_key": "mcs_star",
-      "scenario": "falha_sensor",
+      "scenario": "sensor_failure",
       "t_max_s": 135.0,
       "n_seeds": 30,
       "p95_latency_mean": 3.16,
@@ -196,7 +196,7 @@
       "t_max_s": 60.0,
       "full_context": {
         "policy_key": "full_context",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 60.0,
         "n_seeds": 30,
         "p95_latency_mean": 244.75,
@@ -217,7 +217,7 @@
       },
       "mcs_star": {
         "policy_key": "mcs_star",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 60.0,
         "n_seeds": 30,
         "p95_latency_mean": 3.15,
@@ -241,7 +241,7 @@
       "t_max_s": 90.0,
       "full_context": {
         "policy_key": "full_context",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 90.0,
         "n_seeds": 30,
         "p95_latency_mean": 243.69,
@@ -262,7 +262,7 @@
       },
       "mcs_star": {
         "policy_key": "mcs_star",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 90.0,
         "n_seeds": 30,
         "p95_latency_mean": 3.15,
@@ -286,7 +286,7 @@
       "t_max_s": 120.0,
       "full_context": {
         "policy_key": "full_context",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 120.0,
         "n_seeds": 30,
         "p95_latency_mean": 244.1,
@@ -307,7 +307,7 @@
       },
       "mcs_star": {
         "policy_key": "mcs_star",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 120.0,
         "n_seeds": 30,
         "p95_latency_mean": 3.15,
@@ -331,7 +331,7 @@
       "t_max_s": 135.0,
       "full_context": {
         "policy_key": "full_context",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 135.0,
         "n_seeds": 30,
         "p95_latency_mean": 243.52,
@@ -352,7 +352,7 @@
       },
       "mcs_star": {
         "policy_key": "mcs_star",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 135.0,
         "n_seeds": 30,
         "p95_latency_mean": 3.15,
@@ -376,7 +376,7 @@
       "t_max_s": 150.0,
       "full_context": {
         "policy_key": "full_context",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 150.0,
         "n_seeds": 30,
         "p95_latency_mean": 244.02,
@@ -397,7 +397,7 @@
       },
       "mcs_star": {
         "policy_key": "mcs_star",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 150.0,
         "n_seeds": 30,
         "p95_latency_mean": 3.15,
@@ -421,7 +421,7 @@
       "t_max_s": 180.0,
       "full_context": {
         "policy_key": "full_context",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 180.0,
         "n_seeds": 30,
         "p95_latency_mean": 243.37,
@@ -442,7 +442,7 @@
       },
       "mcs_star": {
         "policy_key": "mcs_star",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 180.0,
         "n_seeds": 30,
         "p95_latency_mean": 3.15,
@@ -466,7 +466,7 @@
       "t_max_s": 240.0,
       "full_context": {
         "policy_key": "full_context",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 240.0,
         "n_seeds": 30,
         "p95_latency_mean": 243.97,
@@ -487,7 +487,7 @@
       },
       "mcs_star": {
         "policy_key": "mcs_star",
-        "scenario": "choque_demanda",
+        "scenario": "demand_shock",
         "t_max_s": 240.0,
         "n_seeds": 30,
         "p95_latency_mean": 3.15,
