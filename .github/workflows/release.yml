@@ -1,0 +1,83 @@
+name: "Release"
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: "Publish GitHub Release with PDF articles"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Detect root LaTeX documents"
+        id: detect
+        run: |
+          ROOT_FILES=$(grep -rl --include='*.tex' '\\documentclass' . --exclude-dir=.git || true)
+          if [ -z "$ROOT_FILES" ]; then
+            echo "has_tex=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_tex=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: "Install TeX Live"
+        if: steps.detect.outputs.has_tex == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            latexmk \
+            texlive-latex-recommended \
+            texlive-latex-extra \
+            texlive-fonts-recommended \
+            texlive-lang-portuguese \
+            texlive-bibtex-extra \
+            biber
+
+      - name: "Compile LaTeX documents and collect PDFs"
+        run: |
+          mkdir -p release-assets
+
+          # Copy existing PDFs from the repository first
+          while IFS= read -r pdffile; do
+            [ -z "$pdffile" ] && continue
+            cp "$pdffile" "release-assets/$(basename "$pdffile")"
+          done < <(find . -type f -name '*.pdf' -not -path './.git/*' -not -path './release-assets/*' | sort)
+
+          # Compile root .tex files into release-assets (takes precedence over stale PDFs)
+          ROOT_FILES=$(grep -rl --include='*.tex' '\\documentclass' . --exclude-dir=.git || true)
+          if [ -n "$ROOT_FILES" ]; then
+            OUT_BASE="/tmp/latex-release"
+            mkdir -p "$OUT_BASE"
+            IDX=0
+            while IFS= read -r texfile; do
+              IDX=$((IDX + 1))
+              DIR=$(dirname "$texfile")
+              BASE=$(basename "$texfile")
+              OUT_DIR="$OUT_BASE/$IDX"
+              mkdir -p "$OUT_DIR"
+
+              (cd "$DIR" && latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir="$OUT_DIR" "$BASE")
+              cp "$OUT_DIR"/*.pdf release-assets/
+            done <<< "$ROOT_FILES"
+          fi
+
+          ls -la release-assets/
+
+      - name: "Create GitHub Release"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "Release ${{ github.ref_name }}"
+          generate_release_notes: true
+          files: "release-assets/*.pdf"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

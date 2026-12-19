@@ -1,0 +1,24 @@
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+  categories:
+    - title: "📄 Novos Artigos & Conteúdo"
+      labels:
+        - feat
+        - feature
+        - enhancement
+        - article
+    - title: "✏️ Correções & Revisões"
+      labels:
+        - fix
+        - bug
+        - bugfix
+        - docs
+    - title: "🔧 Manutenção & CI"
+      labels:
+        - chore
+        - ci
+    - title: "📦 Outras Mudanças"
+      labels:
+        - "*"

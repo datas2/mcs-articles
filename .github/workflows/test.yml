@@ -1,0 +1,81 @@
+name: "CI — LaTeX Tests"
+
+on:
+  pull_request:
+    branches:
+      - master
+      - main
+  push:
+    branches:
+      - master
+      - main
+
+jobs:
+  latex-test:
+    name: "Lint and compile LaTeX articles"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v4
+
+      - name: "Detect LaTeX files"
+        id: detect
+        run: |
+          TEX_FILES=$(find . -type f -name '*.tex' -not -path './.git/*')
+          if [ -z "$TEX_FILES" ]; then
+            echo "has_tex=false" >> "$GITHUB_OUTPUT"
+            echo "Nenhum arquivo .tex encontrado no repositório."
+          else
+            echo "has_tex=true" >> "$GITHUB_OUTPUT"
+            echo "Arquivos .tex encontrados:"
+            echo "$TEX_FILES"
+          fi
+
+      - name: "Install TeX Live and ChkTeX"
+        if: steps.detect.outputs.has_tex == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            chktex \
+            latexmk \
+            texlive-latex-recommended \
+            texlive-latex-extra \
+            texlive-fonts-recommended \
+            texlive-lang-portuguese \
+            texlive-bibtex-extra \
+            biber
+
+      - name: "Lint LaTeX files with ChkTeX"
+        if: steps.detect.outputs.has_tex == 'true'
+        run: |
+          while IFS= read -r texfile; do
+            echo "::group::ChkTeX: $texfile"
+            chktex -q "$texfile" || true
+            echo "::endgroup::"
+          done < <(find . -type f -name '*.tex' -not -path './.git/*' | sort)
+
+      - name: "Compile root LaTeX documents"
+        if: steps.detect.outputs.has_tex == 'true'
+        run: |
+          ROOT_FILES=$(grep -rl --include='*.tex' '\\documentclass' . --exclude-dir=.git || true)
+          if [ -z "$ROOT_FILES" ]; then
+            echo "Nenhum documento raiz com \\documentclass encontrado."
+            exit 0
+          fi
+
+          OUT_BASE="/tmp/latex-build"
+          mkdir -p "$OUT_BASE"
+          IDX=0
+
+          while IFS= read -r texfile; do
+            IDX=$((IDX + 1))
+            DIR=$(dirname "$texfile")
+            BASE=$(basename "$texfile")
+            OUT_DIR="$OUT_BASE/$IDX"
+            mkdir -p "$OUT_DIR"
+
+            echo "::group::Compilando $texfile"
+            (cd "$DIR" && latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir="$OUT_DIR" "$BASE")
+            echo "::endgroup::"
+          done <<< "$ROOT_FILES"
