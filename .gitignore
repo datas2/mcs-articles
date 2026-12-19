@@ -1,0 +1,10 @@
+.DS_Store
+*.pyc
+*.log
+__pycache__/
+*.aux
+*.log
+*.lot
+*.out
+*.toc
+*.gz

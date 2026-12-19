@@ -1,0 +1,373 @@
+\documentclass[11pt, a4paper]{article}
+\usepackage[a4paper, margin=2.3cm]{geometry}
+\usepackage{fontspec}
+\usepackage[english, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{english}
+\babelfont{rm}{Noto Sans}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{hyperref}
+
+\definecolor{primarynavy}{RGB}{15, 38, 66}
+\definecolor{accentteal}{RGB}{13, 110, 110}
+\definecolor{lightgraybg}{RGB}{245, 247, 250}
+\definecolor{mutedgray}{RGB}{90, 100, 115}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=primarynavy,
+    urlcolor=accentteal,
+    pdftitle={Minimum Context Signals in Real-Time Transit Control},
+    pdfauthor={Augusto Machado}
+}
+
+\title{\vspace{-1cm}\textbf{\LARGE\color{primarynavy}Minimum Context Signals in Real-Time Transit Control: Mathematical Formulation and Operational Architecture for Subway Line Dispatching}}
+\author{\textbf{Augusto Machado} \\ \small DATA S2 --- Independent Research Laboratory}
+\date{\small December 2026}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+\noindent High-frequency urban rail transit systems are inherently unstable dynamical environments prone to headway irregularity and train bunching. Conventional approaches to automated train control frequently assume that ingesting expansive, high-dimensional telemetry---ranging from historical passenger demographics to multi-hop network forecasts---yields superior dispatching decisions. Drawing upon the Minimum Context Signals (MCS) decision discipline, this paper demonstrates why scale-driven telemetry architectures degrade real-time transit control under strict latency bounds ($T_{\max}$). We formulate a two-layer mathematical framework separating the underlying stochastic physical plant (Ground Truth) from a bounded decision environment $\mathcal{E} = \langle S, \mathcal{A}, \mathcal{L}_{op}, \mathcal{C}, T_{\max}, I_{\min} \rangle$. By projecting high-dimensional candidate signals onto a sparse, interpretable core of physical invariants ($MCS^*$)---including inter-train headways, normalized platform occupancy, rolling stock load, and sensor heartbeat absence primitives---we derive a time-penalized Lagrangian control objective governed by four operational guardrails. A calibrated benchmark demonstrates how pruning boundary-orthogonal signals prevents timeout collapse during peak demand while preserving full deterministic auditability.
+\end{abstract}
+
+\vspace{0.3cm}
+\hrule
+\vspace{0.4cm}
+
+\section{Introduction: The Illusion of Scale in Urban Rail Operations}
+
+Modern mass transit control centers rely heavily on centralized telemetry dashboards streaming thousands of heterogeneous metrics in real time. The prevailing engineering intuition assumes that expanding observational breadth---incorporating multi-year ridership averages, external meteorological feeds, granular car-by-car weight sensors, and station retail footfall---naturally produces optimal train dispatching.
+
+However, in real-time operational environments, observation and action obey fundamentally different physical laws. As established in the Minimum Context Signals (MCS) framework, collecting and hydrating variables beyond the threshold of contextual sufficiency does not merely yield diminishing returns; it actively degrades operational utility by inflating acquisition latency ($\Delta t$), diluting human and algorithmic interpretability ($I$), and introducing asynchronous state skew.
+
+Subway lines represent an ideal physical testbed for MCS because they exhibit intrinsic positive-feedback instability known as \textit{train bunching}. When a train experiences a minor delay, passenger accumulation at downstream stations increases proportionally to the elapsed headway. Higher platform queues extend door dwell times, delaying the trailing train further while allowing the subsequent train to catch up. Correcting this instability requires decisive interventions within the operational budget $T_{\max}$. Crucially, MCS is not restricted to microsecond or sub-second signaling windows: depending on the decision layer, $T_{\max}$ spans from milliseconds in track-circuit interlocks to seconds, minutes, or hours in corridor dispatching and SLA regimes where $k$-minimality is attained. Whenever a control loop stalls while querying external historical stores, waiting for batch joins, or computing opaque post-hoc attributions, the physical state of the platform deteriorates while the system computes, rendering statistically accurate predictions operationally useless.
+
+\section{Physical Plant Dynamics (Ground Truth Layer)}
+
+In accordance with the MCS Complementarity Principle, system architecture must strictly decouple the continuous physical reality (and offline analytical discovery layer $S$) from the real-time operational decision core ($MCS^*$). We first formalize the stochastic physical dynamics of a circular or bidirectional linear subway corridor comprising $M$ stations $E = \{1, 2, \dots, M\}$ and $K$ rolling stock units (trains) $V = \{1, 2, \dots, K\}$ operating in discrete time steps $t \in \mathbb{N}$ of duration $\Delta \tau$.
+
+\subsection{Non-Stationary Platform Queue Evolution}
+
+At each station $i \in E$, the true latent passenger queue $Q_i(t) \in \mathbb{R}_{\ge 0}$ evolves according to an inhomogeneous Poisson arrival process with time-varying intensity $\lambda_i(t)$ (passengers per second) and discrete boarding events:
+
+\begin{equation}
+Q_i(t + \Delta \tau) = \max\Big(0,\; Q_i(t) + \Lambda_i(t) - B_{i,v}(t)\Big)
+\end{equation}
+
+\noindent where $\Lambda_i(t) \sim \text{Poisson}(\lambda_i(t)\Delta \tau)$ models stochastic passenger arrivals. Under nominal operating regimes, $\lambda_i(t)$ follows smooth diurnal curves; under macro-scale regime shifts (e.g., stadium events, severe weather, or adjacent line outages), $\lambda_i(t)$ undergoes abrupt non-stationary jumps. When train $v$ is berthed at station $i$ with doors open, the boarding volume $B_{i,v}(t)$ is physically constrained by platform queue size, residual train capacity, and door flow throughput $\gamma_{\text{door}}$:
+
+\begin{equation}
+B_{i,v}(t) = \min\Big(Q_i(t),\; C_{\text{train}} - L_v(t),\; \gamma_{\text{door}} \Delta \tau\Big)
+\end{equation}
+
+\noindent where $C_{\text{train}}$ denotes maximum rolling stock crush capacity and $L_v(t)$ represents current passenger load aboard train $v$.
+
+\subsection{Dwell-Time Coupling and Headway Instability}
+
+Let $x_v(t) \in [0, L_{\text{track}})$ denote the continuous longitudinal position of train $v$ along a corridor of length $L_{\text{track}}$. The total station dwell time $D_{i,v}$ required for passenger exchange at station $i$ is coupled directly to boarding and alighting volumes ($A_{i,v}$):
+
+\begin{equation}
+D_{i,v} = d_0 + \alpha_{\text{dwell}} \cdot \big(B_{i,v} + A_{i,v}\big)
+\end{equation}
+
+\noindent where $d_0$ is the fixed mechanical door-actuation and safety-interlock overhead, and $\alpha_{\text{dwell}}$ is the marginal boarding/alighting time per passenger. Because $B_{i,v} \approx \lambda_i(t) \cdot h_v(t)$ for small headways $h_v(t)$ between train $v$ and its leading train $v-1$, any perturbation $\delta h > 0$ amplifies dwell time by $\Delta D \approx \alpha_{\text{dwell}} \lambda_i \delta h$. Without bounded, low-latency intervention, minor headway variance cascades into severe bunching and platform overcrowding.
+
+\section{Formalizing the Subway Decision Environment (\texorpdfstring{$\mathcal{E}$}{E})}
+
+Before specifying any predictive model or control heuristic, the MCS discipline requires defining the operational Decision Environment as a six-tuple:
+
+\begin{equation}
+\mathcal{E} = \langle S, \mathcal{A}, \mathcal{L}_{op}, \mathcal{C}, T_{\max}, I_{\min} \rangle
+\end{equation}
+
+\subsection{Discrete Operational Action Space ($\mathcal{A}$)}
+
+At each decision epoch $t_0$---triggered when train $v$ completes baseline boarding at station $i$ or approaches a track switch---the dispatching policy $\pi: S' \rightarrow \mathcal{A}$ selects a discrete intervention from the bounded action space:
+
+\begin{equation}
+\mathcal{A} = \{a_{\text{dispatch}},\; a_{\text{hold}},\; a_{\text{express}},\; a_{\text{inject}}\}
+\end{equation}
+
+\begin{itemize}
+    \item $a_{\text{dispatch}}$: Immediate departure upon completion of minimum passenger exchange.
+    \item $a_{\text{hold}}$: Hold train $v$ at platform $i$ for a controlled interval $\delta_{\text{hold}}$ to equalize forward and backward headways.
+    \item $a_{\text{express}}$: Bypass downstream station $i+1$ without opening doors to relieve severe downstream bottlenecks at station $i+2$ and recover schedule headway.
+    \item $a_{\text{inject}}$: Deploy a reserve trainset from the depot onto the corridor (incurring high fixed operational cost).
+\end{itemize}
+
+\subsection{Geometric Partition of the Signal Universe ($S$)}
+
+At execution time $t_0$, the infrastructure exposes a candidate universe of $n$ observable signals $S = \{s_1, s_2, \dots, s_n\}$. Relative to the decision boundaries $\partial \mathcal{R}_{jk}$ separating action regions in $\mathcal{A}$, candidate signals partition into three geometric classes:
+
+\begin{enumerate}
+    \item \textbf{Boundary-Defining Signals ($S_{\text{core}}$ --- Physical Invariants):}
+    \begin{itemize}
+        \item $s_1 = h_{\text{front}}(v, t)$: Real-time temporal headway to leading train $v-1$ (seconds).
+        \item $s_2 = h_{\text{back}}(v, t)$: Real-time temporal headway to trailing train $v+1$ (seconds).
+        \item $s_3 = Q_{i+1}(t) / Q_{\max}$: Normalized passenger occupancy ratio at the immediate downstream station.
+        \item $s_4 = L_v(t) / C_{\text{train}}$: Normalized passenger load factor aboard train $v$.
+        \item $s_5 = \Delta_{\text{sensor}}(i, t)$: \textbf{Absence-Sensitivity Invariant}---elapsed time since the last valid turnstile or optical pulse at station $i$. Grounded in Abraham Wald's survivorship insight, $s_5$ prevents silent telemetry failure (where a broken turnstile reports $Q_i = 0$) from masquerading as an empty platform.
+    \end{itemize}
+    \item \textbf{Margin-Modulating Signals ($S_{\text{margin}}$):}
+    \begin{itemize}
+        \item $s_6 = \dot{Q}_{i+1}(t)$: First derivative of passenger inflow at station $i+1$, refining edge-case decisions near express-bypass thresholds.
+        \item $s_7 = B_{\text{next}}(v, t) \in \{0, 1\}$: Binary track-circuit occupancy invariant of the downstream signaling block.
+    \end{itemize}
+    \item \textbf{Boundary-Orthogonal Signals ($S_{\perp}$ --- Scale Traps):}
+    \begin{itemize}
+        \item $s_8, \dots, s_n$: External ambient temperature, 30-day historical ridership moving averages, social media sentiment indices, individual axle vibration logs, and station commercial revenue feeds. While correlated with macro ridership in offline regression, these variables vary parallel to $\partial \mathcal{R}_{jk}$; including them adds acquisition latency without altering the optimal action $a^* \in \mathcal{A}$.
+    \end{itemize}
+\end{enumerate}
+
+\section{Time-Dependent Operational Loss and Constrained Optimization}
+
+Classical transit optimization evaluates policies solely on passenger waiting time, silently assuming that the underlying physical state $y$ remains frozen while the controller computes. Under MCS, operational loss explicitly couples asymmetric physical penalties with a time-dependent latency degradation function:
+
+\begin{equation}
+\mathcal{L}_{op}(a, y, \Delta t) = \mathcal{L}(a, y) + \Phi(\Delta t, y)
+\end{equation}
+
+\subsection{Asymmetric Baseline Operational Loss ($\mathcal{L}$)}
+
+The baseline physical loss $\mathcal{L}(a, y)$ penalizes passenger delay, critical platform overcrowding (safety risk of platform-edge falls), skipped-station passenger abandonment, and direct fleet expenditure:
+
+\begin{equation}
+\begin{aligned}
+\mathcal{L}(a, y) &= w_{\text{wait}} \sum_{i=1}^{M} Q_i(t) + w_{\text{crush}} \sum_{i=1}^{M} \mathbb{I}\big(Q_i(t) > Q_{\text{crit}}\big) \big(Q_i(t) - Q_{\text{crit}}\big)^2 \\
+&\quad + w_{\text{skip}} \, \mathbb{I}(a = a_{\text{express}}) \, Q_{i+1}(t) + w_{\text{op}} \, \mathcal{C}_{\text{action}}(a)
+\end{aligned}
+\end{equation}
+
+\noindent where $Q_{\text{crit}}$ defines the physical platform safety threshold and $\mathbb{I}(\cdot)$ is the indicator function. The quadratic crush penalty enforces strong risk asymmetry: preventing catastrophic platform saturation outweighs minor schedule deviations.
+
+\subsection{Temporal Degradation Penalty (\texorpdfstring{$\Phi$}{Phi}) and Timeout Collapse}
+
+Each candidate signal $s_j \in S'$ incurs an acquisition and hydration latency $\tau_{\text{acq}}(s_j)$, while the full decision loop incurs inference and human/CCO validation overhead $t_{\text{infer}}(\pi_{S'})$. Across operational regimes, $\Delta t(S')$ may range from a few milliseconds (local track-circuit primitives) to tens or hundreds of seconds (cross-network data warehouse joins, external API calls, and cognitive validation queues under incident load). End-to-end decision latency is:
+
+\begin{equation}
+\Delta t(S') = \max_{s_j \in S'} \tau_{\text{acq}}(s_j) + t_{\text{infer}}(\pi_{S'})
+\end{equation}
+
+\noindent Following the boundary conditions $\Phi(0, y) = 0$ and $\lim_{\Delta t \to T_{\max}} \Phi(\Delta t, y) = \infty$, temporal degradation is modeled as:
+
+\begin{equation}
+\Phi(\Delta t, y) = 
+\begin{cases} 
+\kappa \left(\dfrac{\Delta t}{T_{\max} - \Delta t}\right)^2 \bar{\lambda}(t), & \text{if } \Delta t < T_{\max} \\[10pt]
++\infty \;\text{(Timeout Fallback)}, & \text{if } \Delta t \ge T_{\max}
+\end{cases}
+\end{equation}
+
+\noindent Multiplying by aggregate arrival intensity $\bar{\lambda}(t) = \frac{1}{M}\sum_{i=1}^{M} \lambda_i(t)$ captures peak-hour fragility: when passenger inflow surges, delaying a dispatching decision degrades system stability super-linearly. When $\Delta t \ge T_{\max}$, the controller misses its signaling window and reverts to a blind default action ($a_{\text{dispatch}}$), inducing bunching cascades.
+
+\subsection{Unified Lagrangian Control Formulation}
+
+Selecting the optimal Minimum Context Signal subset $MCS^* \subseteq S$ and policy $\pi_{MCS^*}$ corresponds to minimizing the constrained operational Lagrangian:
+
+\begin{equation}
+\begin{aligned}
+\mathfrak{L}(S', \pi_{S'}) &= \mathbb{E}\Big[\mathcal{L}_{op}\big(\pi_{S'}(\text{proj}_{S'}(x)), y, \Delta t(S')\big)\Big] + \lambda_c \mathcal{C}(S') + \lambda_0 |S'| \\
+&\quad + \mu_t\big(\Delta t(S') - T_{\max}\big) + \mu_i\big(I_{\min} - i(\pi_{S'}, S')\big) \\
+&\quad + \mu_c\big(\mathcal{C}(S') - C_{\max}\big) + \mu_\epsilon\big(\Delta \mathcal{L}(S', S) - \epsilon\big)
+\end{aligned}
+\end{equation}
+
+\noindent where $\lambda_0 > 0$ enforces structural $L_0$ sparsity, $\mathcal{C}(S') = \sum_{s_j \in S'} c(s_j)$ measures infrastructure maintenance cost, $\Delta \mathcal{L}(S', S) \le \epsilon$ guarantees action invariance within risk tolerance $\epsilon$, and $\mu_t, \mu_i, \mu_c, \mu_\epsilon \ge 0$ are dual multipliers enforcing the hard operational guardrails.
+
+\section{Architectural Enforcement: The Four Operational Guardrails}
+
+To prevent production drift from reintroducing unverified telemetry into the real-time dispatch loop, the optimization constraints are hardened into four architectural gates:
+
+\begin{enumerate}
+    \item \textbf{Guardrail 1 --- Interpretability by Construction ($i(\pi_{S'}, S') \ge I_{\min}$):} Opaque neural policies and post-hoc approximators (such as SHAP) are barred from the synchronous control path. Instead, dispatching decisions execute via an Explainable Boosting Machine (EBM) or monotonic additive scorecard over discretized primitives:
+    \begin{equation}
+    \text{Score}(a_k \mid MCS^*) = \beta_{0,k} + \sum_{s_j \in MCS^*} g_{j,k}\big(\text{bin}_j(s_j)\big)
+    \end{equation}
+    stored in L1/L2 cache-resident lookup tables. Every dispatching action executes in $O(|MCS^*|)$ constant time while emitting exact, human-auditable additive reason codes.
+    \item \textbf{Guardrail 2 --- Hard Latency Ceiling ($\Delta t(S') \le T_{\max}$):} Synchronous external database joins or historical warehouse queries are prohibited. Any auxiliary stream experiencing tail-latency spikes is shed immediately via circuit breakers, falling back to core physical track invariants.
+    \item \textbf{Guardrail 3 --- Temporal Stability and Hysteresis ($\delta$):} To prevent boundary oscillation---where minor sensor jitter near $\partial \mathcal{R}_{jk}$ causes rapid alternation between $a_{\text{hold}}$ and $a_{\text{dispatch}}$, jamming track switches---an action transition occurs if and only if:
+    \begin{equation}
+    \text{Score}(a_{\text{new}}) - \text{Score}(a_{\text{current}}) > \delta
+    \end{equation}
+    where $\delta > 0$ defines the boundary hysteresis band.
+    \item \textbf{Guardrail 4 --- Accountability Layer and Human Kill-Switch:} Every deployed $MCS^*$ schema operates under a versioned Signal Decision Contract owned by a named transit operations authority. Out-of-bounds states (such as macro-scale regime shifts where $\Delta_{\text{sensor}}$ flags telemetry blackout or Goodhart gaming is detected in offline audits) trigger an immediate human escalation path.
+\end{enumerate}
+
+\section{Reproducible Benchmark: São Paulo Metro Line 1-Azul}
+
+To evaluate MCS under realistic operational and economic constraints, we calibrate a discrete-time corridor simulation against public operational parameters of \textbf{São Paulo Metro Line 1-Azul} (Tucuruvi--Jabaquara, $M = 23$ stations, $20.2\text{ km}$, $K = 23$ six-car trainsets with $C_{\text{train}} = 2{,}000$ crush capacity, programmed peak headway $h_{\text{nom}} = 120\text{ s}$, and daily ridership $\approx 1.05\text{M}$). Setting the decision ceiling to the 95th-percentile inter-train SLA headway yields $T_{\max} = 135\text{ s}$, where $\Delta t(S')$ measures the end-to-end operational control-loop latency (telemetry ingestion, pipeline hydration, CCO validation, and actuation).
+
+\subsection{Parametric Monthly OPEX Model (\texorpdfstring{$\mathcal{C}$}{C})}
+
+To ensure reproducibility across transit networks, infrastructure cost is modeled as parametric monthly OPEX (USD/month, $19\text{ h/day} \times 30\text{ days}$) under a decision-layer budget ceiling $C_{\max} = \$1{,}500/\text{month}$:
+\begin{equation}
+\mathcal{C}(S') = \sum_{s_j \in S'} \left( c_{\text{fixed}}(s_j) + M \cdot c_{\text{station}}(s_j) + \frac{N_{\text{dec}}}{1000} \cdot c_{\text{1k}}(s_j) \right)
+\end{equation}
+
+\begin{table}[h!]
+\centering
+\small
+\caption{Parametric Monthly OPEX Inventory for Line 1-Azul ($M=23$ stations, $\approx 370\text{k}$ decisions/month)}
+\vspace{0.2cm}
+\begin{tabularx}{\textwidth}{>{\bfseries}l l c c r}
+\toprule
+Signal ID & Domain Primitive & Category & Loop Latency & Monthly OPEX \\
+\midrule
+$s_1$ & Leading Train Headway ($h_{\text{front}}$) & $S_{\text{core}}$ & $<1\text{ s}$ & $\$120.84$ \\
+$s_2$ & Trailing Train Headway ($h_{\text{back}}$) & $S_{\text{core}}$ & $<1\text{ s}$ & $\$120.84$ \\
+$s_3$ & Downstream Platform Ratio ($Q_{i+1}/Q_{\max}$) & $S_{\text{core}}$ & $1$--$2\text{ s}$ & $\$373.10$ \\
+$s_4$ & Car-by-Car Weight Telemetry ($L_v/C_{\text{train}}$) & $S_{\perp}$ & $3$--$8\text{ s}$ & $\$355.30$ \\
+$s_5$ & Sensor Heartbeat Absence ($\Delta_{\text{sensor}}$) & $S_{\text{core}}$ & $<1\text{ s}$ & $\$41.42$ \\
+$s_6$ & 30-Day Data Warehouse Historical Join & $S_{\perp}$ & $15$--$90\text{ s}$ & $\$2{,}734.00$ \\
+$s_7$ & External Weather/Event API + GPU/SHAP & $S_{\perp}$ & $20$--$150\text{ s}$ & $\$1{,}267.40$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Empirical Divergence Across Operational Regimes (30-Seed Monte Carlo)}
+
+Evaluating the full-context policy $\pi_S$ ($n=7$) against the pruned minimal core $\pi_{MCS^*}$ ($MCS^* = \{s_1, s_2, s_3, s_5\}$, $k=4$) over $N=30$ Monte Carlo seeds (75-minute peak window each) yields the following operational distributions (mean $\pm$ std, with median $\mathcal{L}_{op}$ to avoid heavy-tail distortion):
+
+\begin{table}[h!]
+\centering
+\small
+\caption{Line 1-Azul Monte Carlo Results ($N=30$ seeds, $T_{\max} = 135\text{ s}$, $C_{\max} = \$1{,}500/\text{month}$)}
+\vspace{0.2cm}
+\begin{tabularx}{\textwidth}{>{\bfseries\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{2.9cm} c c c r r}
+\toprule
+Scenario & Policy & $\Delta t$ p95 (s) & Timeout (\%) & HW CV & OPEX/mo & Med.\ $\mathcal{L}_{op}$ \\
+\midrule
+Nominal Peak & Full Context ($S$) & $41.0 \pm 0.9$ & $0.0 \pm 0.0$ & $0.250 \pm 0.033$ & $\$5{,}370$ & $58$ \\
+Nominal Peak & Minimal Core ($MCS^*$) & $3.2 \pm 0.0$ & $0.0 \pm 0.0$ & $0.250 \pm 0.033$ & $\$661$ & $58$ \\
+\midrule
+Demand Shock & Full Context ($S$) & $243.5 \pm 10.0$ & $23.8 \pm 1.3$ & $0.260 \pm 0.036$ & $\$5{,}345$ & $15{,}399$ \\
+Demand Shock & Minimal Core ($MCS^*$) & $3.1 \pm 0.0$ & $0.0 \pm 0.0$ & $0.257 \pm 0.036$ & $\$661$ & $670$ \\
+\midrule
+Sensor Blackout & Full Context ($S$) & $248.9 \pm 13.1$ & $24.1 \pm 1.2$ & $0.257 \pm 0.035$ & $\$5{,}369$ & $9{,}539$ \\
+Sensor Blackout & Minimal Core ($MCS^*$) & $3.2 \pm 0.0$ & $0.0 \pm 0.0$ & $0.250 \pm 0.033$ & $\$661$ & $58$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\linewidth,
+    height=5.2cm,
+    xlabel={$T_{\max}$ SLA Ceiling (s)},
+    ylabel={Timeout Rate (\%)},
+    xmin=55, xmax=245,
+    ymin=-3, ymax=80,
+    xtick={60,90,120,150,180,240},
+    grid=major,
+    grid style={dashed, gray!30},
+    legend pos=north east,
+    legend style={font=\scriptsize}
+]
+\addplot[color=primarynavy, mark=square*, thick] coordinates {
+    (60, 70.1) (90, 46.5) (120, 29.9) (135, 23.8) (150, 19.2) (180, 12.4) (240, 5.3)
+};
+\addlegendentry{Full Context ($S$)}
+\addplot[color=accentteal, mark=*, thick] coordinates {
+    (60, 0.0) (90, 0.0) (120, 0.0) (135, 0.0) (150, 0.0) (180, 0.0) (240, 0.0)
+};
+\addlegendentry{Minimal Core ($MCS^*$)}
+\end{axis}
+\end{tikzpicture}
+\caption{Timeout sensitivity to $T_{\max}$ (Demand Shock, $N=30$ seeds).}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\linewidth,
+    height=5.2cm,
+    ylabel={Monthly OPEX (USD)},
+    symbolic x coords={$S$ (n=7), $MCS^*$ (k=4), $C_{\max}$},
+    xtick=data,
+    ymin=0, ymax=6200,
+    bar width=18pt,
+    nodes near coords,
+    nodes near coords style={font=\scriptsize},
+    grid=major,
+    grid style={dashed, gray!30},
+    x tick label style={font=\footnotesize}
+]
+\addplot[fill=primarynavy!80, draw=primarynavy] coordinates {
+    ($S$ (n=7), 5370) ($MCS^*$ (k=4), 661) ($C_{\max}$, 1500)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{Monthly OPEX vs.\ budget ceiling $C_{\max} = \$1{,}500$.}
+\end{minipage}
+\end{figure}
+
+In the nominal peak regime, $T_{\max} = 135\text{ s}$ is large enough that $\pi_S$ experiences zero timeouts and achieves the exact same headway regularity ($\text{HW CV} = 0.250 \pm 0.033$) as $\pi_{MCS^*}$. However, $\pi_S$ violates the economic guardrail $C_{\max}$ by $3.58\times$ ($\$5{,}370$ vs.\ $\$661$/month, an $87.7\%$ OPEX reduction under $MCS^*$) due to synchronous warehouse scans ($s_6$) and black-box GPU/SHAP overhead ($s_7$). Under demand shocks at major transfer hubs (Sé and Luz) or silent turnstile blackouts, tail latency drives $\Delta t(S) \to T_{\max}$, inducing $23.8$--$24.1\%$ timeout fallbacks and explosive $\Phi(\Delta t, y)$ degradation, whereas $\pi_{MCS^*}$ remains deterministic at $3.1$--$3.2\text{ s}$ p95 latency and $0\%$ timeout rate.
+
+\subsection{Limitations, Failure Modes, and Scope of Applicability}
+
+Empirical stress-testing on Line 1-Azul also clarifies the exact boundaries where MCS succeeds and where it fails:
+
+\begin{enumerate}
+    \item \textbf{Supply-Deficit Ceiling ($a_{\text{hold}}/a_{\text{express}}$ vs.\ $a_{\text{inject}}$):} During the $2.3\times$ demand shock at Sé and Luz, $\pi_{MCS^*}$ reduces headway variability ($\text{HW CV}$ from $0.361$ to $0.272$), yet maximum platform queues ($1{,}274$ vs.\ $1{,}280$ passengers) and crush rates ($1.87\%$ vs.\ $1.95\%$) remain virtually unchanged compared to blind dispatching, with total loss slightly higher ($930.8$ vs.\ $892.4$) due to express-skip penalties. Signal pruning optimizes \emph{decision timing and regularity}, not physical fleet capacity; overcoming absolute supply deficits requires invoking reserve train injection ($a_{\text{inject}}$).
+    \item \textbf{Nominal-Regime Blindness of $\Phi(\Delta t)$:} When $T_{\max}$ operates on a minute-scale SLA ($135\text{ s}$), temporal degradation $\Phi$ is negligible under nominal peak loads ($\mathcal{L}_{op} = 58.5$ vs.\ $59.5$). In calm regimes, $MCS^*$ is justified primarily by the $87.7\%$ monthly OPEX reduction, $L_0$ simplicity, and $I_{\min}$ auditability rather than timeout prevention.
+    \item \textbf{Asymptotic Stiffness Near $T_{\max}$:} Because $\Phi(\Delta t, y) \propto (\Delta t / (T_{\max} - \Delta t))^2$, single tail samples landing just below $T_{\max}$ cause extreme numerical spikes (observed in sensitivity sweeps at $T_{\max} = 150\text{ s}$). While useful for encoding hard safety barriers, continuous optimization or calibration requires bounded or smoothed surrogates.
+    \item \textbf{Synthetic Micro-Calibration:} While corridor geometry, fleet size, crush capacity, and nominal headway reflect public Line 1-Azul specifications, per-station arrival intensities $\lambda_i(t)$ and CCO cognitive tail-latency distributions are synthetically calibrated rather than extracted from proprietary control-center logs.
+\end{enumerate}
+
+\section{Conclusion}
+
+Automated subway dispatching demonstrates that real-time operational intelligence is governed by contextual sufficiency rather than observational scale. By formalizing the transit corridor as a constrained Decision Environment $\mathcal{E}$, separating offline analytical exploration from cache-resident execution, and penalizing acquisition latency directly inside the operational loss functional $\mathcal{L}_{op}$, Minimum Context Signals transforms train control from a fragile data-aggregation problem into a fast, interpretable, and accountable engineering discipline.
+
+\section*{Code and Data Availability}
+
+The discrete-time simulator, Line 1-Azul station calibration dataset, parametric monthly OPEX model, and 30-seed Monte Carlo output tables used in this study are publicly archived in the \texttt{2026/experiments/} directory of the \texttt{mcs-articles} repository (\texttt{simulate\_mcs\_linha1.py}, \texttt{linha1\_azul\_data.json}, and \texttt{results\_linha1\_azul.json}).
+
+\vspace{0.4cm}
+\begin{thebibliography}{9}
+
+\bibitem{machado2026}
+MACHADO, A. \textit{Minimum Context Signals as a Decision Discipline for Real-Time Applications}. First Edition. Campinas: DATA S2 --- Independent Research Laboratory, 2026. Available at: \url{https://datas2.com}.
+
+\bibitem{fisher1922}
+FISHER, R. A. On the Mathematical Foundations of Theoretical Statistics. \textit{Philosophical Transactions of the Royal Society of London, Series A}, vol. 222, pp. 309--368, 1922.
+
+\bibitem{wald1943}
+WALD, A. \textit{A Method of Estimating Plane Vulnerability Based on Damage of Survivors}. Statistical Research Group, Columbia University, CRC 432, 1943.
+
+\bibitem{wald1947}
+WALD, A. \textit{Sequential Analysis}. New York: John Wiley \& Sons, 1947.
+
+\bibitem{shannon1959}
+SHANNON, C. E. Coding Theorems for a Discrete Source with a Fidelity Criterion. \textit{IRE National Convention Record}, Part 4, pp. 142--163, 1959.
+
+\bibitem{simon1997}
+SIMON, H. A. \textit{Administrative Behavior}. 4th ed. New York: Free Press, 1997 (originally published 1947).
+
+\bibitem{daganzo2009}
+DAGANZO, C. F. A Headway-Based Approach to Eliminate Bus Bunching: Systematic Analysis and Comparisons. \textit{Transportation Research Part B: Methodological}, vol. 43, no. 10, pp. 913--921, 2009.
+
+\bibitem{rudin2019}
+RUDIN, C. Stop Explaining Black Box Machine Learning Models for High Stakes Decisions and Use Interpretable Models Instead. \textit{Nature Machine Intelligence}, vol. 1, pp. 206--215, 2019.
+
+\bibitem{nori2019}
+NORI, H.; JENKINS, S.; KOCH, P.; CARUANA, R. InterpretML: A Unified Framework for Machine Learning Interpretability. \textit{arXiv preprint arXiv:1909.09223}, 2019.
+
+\bibitem{goodhart1984}
+GOODHART, C. A. E. Problems of Monetary Management: The UK Experience. In: \textit{Monetary Theory and Practice}. London: Palgrave, pp. 91--121, 1984.
+
+\end{thebibliography}
+
+\end{document}

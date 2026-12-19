@@ -1,0 +1,21 @@
+{
+  "title": "Minimum Context Signals (MCS): Research Articles and Reproducible Benchmarks",
+  "upload_type": "publication",
+  "publication_type": "other",
+  "creators": [
+    {
+      "name": "Machado, Augusto",
+      "affiliation": "DATA S2 — Independent Research Laboratory",
+      "orcid": "0009-0005-7362-9672"
+    }
+  ],
+  "description": "Central archive of research articles, mathematical formulations, and reproducible simulation benchmarks for the Minimum Context Signals (MCS) decision discipline.",
+  "keywords": [
+    "Minimum Context Signals",
+    "Real-Time Decision Systems",
+    "Latency-Aware Optimization",
+    "Explainable AI",
+    "Reproducible Research"
+  ],
+  "language": "eng"
+}

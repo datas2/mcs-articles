@@ -1,0 +1,59 @@
+{
+  "metadata": {
+    "line": "Linha 1-Azul (Metrô de São Paulo)",
+    "corridor": "Tucuruvi -> Jabaquara",
+    "length_km": 20.2,
+    "num_stations": 23,
+    "daily_ridership_approx": 1050000,
+    "peak_hourly_direction_pax": 63000,
+    "programmed_peak_headway_s": 120.0,
+    "sla_headway_p95_s": 135.0,
+    "train_crush_capacity_pax": 2000,
+    "door_flow_throughput_pax_s": 24.0,
+    "door_fixed_overhead_s": 15.0,
+    "alpha_dwell_s_per_pax": 0.04,
+    "inter_station_run_time_s": 95.0,
+    "platform_crit_threshold_pax": 450.0,
+    "platform_max_capacity_pax": 900.0,
+    "operating_hours_per_day": 19.0,
+    "operating_days_per_month": 30,
+    "monthly_opex_ceiling_usd": 1500.0
+  },
+  "cost_model_usd_month": {
+    "notes": "Parametric monthly OPEX: fixed_usd + num_stations * per_station_usd + (monthly_decisions / 1000) * per_1k_decisions_usd. Grounded in public cloud/API/CCO operational rates.",
+    "signals": {
+      "s1_h_front":    {"fixed_usd": 45.0,  "per_station_usd": 3.0,  "per_1k_decisions_usd": 0.02, "desc": "ATS/CBTC headway stream + cache"},
+      "s2_h_back":     {"fixed_usd": 45.0,  "per_station_usd": 3.0,  "per_1k_decisions_usd": 0.02, "desc": "Trailing train headway stream"},
+      "s3_q_next":     {"fixed_usd": 80.0,  "per_station_usd": 12.0, "per_1k_decisions_usd": 0.05, "desc": "Turnstile/platform occupancy aggregator"},
+      "s4_load":       {"fixed_usd": 120.0, "per_station_usd": 8.0,  "per_1k_decisions_usd": 0.15, "desc": "Car-by-car weight telemetry ingestion"},
+      "s5_heartbeat":  {"fixed_usd": 15.0,  "per_station_usd": 1.0,  "per_1k_decisions_usd": 0.01, "desc": "Sensor absence-sensitivity watchdog"},
+      "s6_hist_dw":    {"fixed_usd": 850.0, "per_station_usd": 15.0, "per_1k_decisions_usd": 4.50, "desc": "30-day Data Warehouse hot storage & synchronous query scans"},
+      "s7_ext_api":    {"fixed_usd": 400.0, "per_station_usd": 5.0,  "per_1k_decisions_usd": 2.20, "desc": "External weather/event APIs + black-box GPU/SHAP & CCO audit overhead"}
+    }
+  },
+  "stations": [
+    {"id": 1,  "name": "Tucuruvi",                     "role": "terminal_bus",  "peak_lambda_pax_s": 1.35, "alight_ratio": 0.05},
+    {"id": 2,  "name": "Parada Inglesa",               "role": "local",         "peak_lambda_pax_s": 0.35, "alight_ratio": 0.04},
+    {"id": 3,  "name": "Jardim São Paulo-Ayrton Senna","role": "local",         "peak_lambda_pax_s": 0.32, "alight_ratio": 0.04},
+    {"id": 4,  "name": "Santana",                      "role": "terminal_bus",  "peak_lambda_pax_s": 1.15, "alight_ratio": 0.08},
+    {"id": 5,  "name": "Carandiru",                    "role": "local",         "peak_lambda_pax_s": 0.30, "alight_ratio": 0.05},
+    {"id": 6,  "name": "Portuguesa-Tietê",             "role": "bus_hub",       "peak_lambda_pax_s": 0.95, "alight_ratio": 0.10},
+    {"id": 7,  "name": "Armênia",                      "role": "local",         "peak_lambda_pax_s": 0.40, "alight_ratio": 0.06},
+    {"id": 8,  "name": "Tiradentes",                   "role": "local",         "peak_lambda_pax_s": 0.35, "alight_ratio": 0.06},
+    {"id": 9,  "name": "Luz",                          "role": "mega_transfer", "peak_lambda_pax_s": 2.10, "alight_ratio": 0.18},
+    {"id": 10, "name": "São Bento",                    "role": "central",       "peak_lambda_pax_s": 0.85, "alight_ratio": 0.14},
+    {"id": 11, "name": "Sé",                           "role": "mega_transfer", "peak_lambda_pax_s": 2.65, "alight_ratio": 0.25},
+    {"id": 12, "name": "Liberdade",                    "role": "central",       "peak_lambda_pax_s": 0.65, "alight_ratio": 0.12},
+    {"id": 13, "name": "São Joaquim",                  "role": "central",       "peak_lambda_pax_s": 0.55, "alight_ratio": 0.10},
+    {"id": 14, "name": "Vergueiro",                    "role": "central",       "peak_lambda_pax_s": 0.60, "alight_ratio": 0.10},
+    {"id": 15, "name": "Paraíso",                      "role": "transfer_l2",   "peak_lambda_pax_s": 1.35, "alight_ratio": 0.16},
+    {"id": 16, "name": "Ana Rosa",                     "role": "transfer_l2",   "peak_lambda_pax_s": 1.15, "alight_ratio": 0.15},
+    {"id": 17, "name": "Vila Mariana",                 "role": "local",         "peak_lambda_pax_s": 0.50, "alight_ratio": 0.10},
+    {"id": 18, "name": "Santa Cruz",                   "role": "transfer_l5",   "peak_lambda_pax_s": 1.10, "alight_ratio": 0.15},
+    {"id": 19, "name": "Praça da Árvore",              "role": "local",         "peak_lambda_pax_s": 0.35, "alight_ratio": 0.08},
+    {"id": 20, "name": "Saúde",                        "role": "local",         "peak_lambda_pax_s": 0.42, "alight_ratio": 0.09},
+    {"id": 21, "name": "São Judas",                    "role": "local",         "peak_lambda_pax_s": 0.30, "alight_ratio": 0.08},
+    {"id": 22, "name": "Conceição",                    "role": "local",         "peak_lambda_pax_s": 0.45, "alight_ratio": 0.12},
+    {"id": 23, "name": "Jabaquara",                    "role": "terminal_bus",  "peak_lambda_pax_s": 0.10, "alight_ratio": 1.00}
+  ]
+}

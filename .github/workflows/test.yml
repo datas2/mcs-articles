@@ -41,9 +41,13 @@ jobs:
             latexmk \
             texlive-latex-recommended \
             texlive-latex-extra \
+            texlive-xetex \
+            texlive-luatex \
+            texlive-pictures \
             texlive-fonts-recommended \
             texlive-lang-portuguese \
             texlive-bibtex-extra \
+            fonts-noto-core \
             biber
 
       - name: "Lint LaTeX files with ChkTeX"
@@ -76,6 +80,12 @@ jobs:
             mkdir -p "$OUT_DIR"
 
             echo "::group::Compilando $texfile"
-            (cd "$DIR" && latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir="$OUT_DIR" "$BASE")
+            if grep -q 'bidi=basic' "$texfile"; then
+              (cd "$DIR" && latexmk -lualatex -interaction=nonstopmode -halt-on-error -outdir="$OUT_DIR" "$BASE")
+            elif grep -q 'fontspec' "$texfile"; then
+              (cd "$DIR" && latexmk -xelatex -interaction=nonstopmode -halt-on-error -outdir="$OUT_DIR" "$BASE")
+            else
+              (cd "$DIR" && latexmk -pdf -interaction=nonstopmode -halt-on-error -outdir="$OUT_DIR" "$BASE")
+            fi
             echo "::endgroup::"
           done <<< "$ROOT_FILES"
