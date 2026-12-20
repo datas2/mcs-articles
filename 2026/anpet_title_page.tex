@@ -1,0 +1,58 @@
+\documentclass[12pt, a4paper]{article}
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{fontspec}
+\usepackage[portuguese, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{portuguese}
+\babelfont{rm}{Noto Sans}
+\usepackage{xcolor}
+\usepackage{hyperref}
+
+\definecolor{primarynavy}{RGB}{15, 38, 66}
+\definecolor{accentteal}{RGB}{13, 110, 110}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=primarynavy,
+    urlcolor=accentteal,
+    pdftitle={Title Page - ANPET TRANSPORTES},
+    pdfauthor={Augusto Machado}
+}
+
+\begin{document}
+
+\begin{center}
+{\large\bfseries\color{primarynavy} FOLHA DE ROSTO / TITLE PAGE --- REVISTA TRANSPORTES (ANPET)}\\[0.6cm]
+{\LARGE\bfseries\color{primarynavy} Sinais de Contexto Mínimo para despacho metroviário em tempo real: formulação e arquitetura}\\[0.25cm]
+{\large\itshape Minimum Context Signals for real-time subway dispatching: formulation and architecture}
+\end{center}
+
+\vspace{0.6cm}
+\hrule
+\vspace{0.5cm}
+
+\section*{Autoria e Afiliação}
+\begin{itemize}
+    \item \textbf{Nome:} Augusto Machado
+    \item \textbf{ORCID:} \url{https://orcid.org/0009-0005-7362-9672}
+    \item \textbf{Afiliação:} DATA S2 --- Laboratório de Pesquisa Independente, Campinas, SP, Brasil
+    \item \textbf{Papel:} Autor correspondente
+\end{itemize}
+
+\section*{Contribuição de Autoria (CRediT)}
+\noindent\textbf{Augusto Machado:} Conceituação, Metodologia, Software, Validação, Análise Formal, Investigação, Curadoria de Dados, Redação --- Rascunho Original, Redação --- Revisão e Edição, Visualização.
+
+\section*{Disponibilidade de Código, Dados e Pre-print}
+\begin{itemize}
+    \item \textbf{Pre-print (Zenodo):} \url{https://zenodo.org/records/25430308}
+    \item \textbf{Código e Dados Reproduzíveis:} Diretório \texttt{2026/experiments/} do repositório \texttt{mcs-articles} (\texttt{simulate\_mcs\_linha1.py}, \texttt{linha1\_azul\_data.json}, \texttt{results\_linha1\_azul.json}).
+\end{itemize}
+
+\section*{Declaração de Uso de Inteligência Artificial}
+\noindent Durante a preparação deste trabalho, o autor utilizou ferramentas de Inteligência Artificial Generativa (Gemini Hydrogen Medium) para auxílio na construção dos gráficos vetoriais (\texttt{pgfplots}), tradução técnica de partes do manuscrito e suporte à compilação e análise exploratória dos resultados computacionais obtidos na simulação. Após o uso dessas ferramentas, o autor revisou, verificou e editou integralmente o conteúdo, assumindo total responsabilidade pelo texto, pelas formulações matemáticas e pelos resultados publicados.
+
+\section*{Declaração de Conflito de Interesses}
+\noindent O autor declara não haver conflitos de interesse financeiros ou não financeiros relacionados a este manuscrito.
+
+\end{document}

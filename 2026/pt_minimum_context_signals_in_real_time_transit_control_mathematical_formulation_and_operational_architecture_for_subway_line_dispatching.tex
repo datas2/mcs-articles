@@ -1,0 +1,389 @@
+\documentclass[12pt, a4paper]{article}
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{fontspec}
+\usepackage[portuguese, bidi=basic, provide=*]{babel}
+\babelprovide[import, onchar=ids fonts]{portuguese}
+\babelfont{rm}{Noto Sans}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[table]{xcolor}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{hyperref}
+
+\definecolor{primarynavy}{RGB}{15, 38, 66}
+\definecolor{accentteal}{RGB}{13, 110, 110}
+\definecolor{lightgraybg}{RGB}{245, 247, 250}
+\definecolor{mutedgray}{RGB}{90, 100, 115}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=primarynavy,
+    urlcolor=accentteal,
+    pdftitle={Sinais de Contexto Mínimo para despacho metroviário em tempo real: formulação e arquitetura}
+}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries\color{primarynavy} Sinais de Contexto Mínimo para despacho metroviário em tempo real: formulação e arquitetura}\\[0.35cm]
+{\large\itshape\color{mutedgray} Minimum Context Signals for real-time subway dispatching: formulation and architecture}
+\end{center}
+
+\vspace{0.3cm}
+
+\section*{Resumo}
+\noindent Sistemas metroviários de alta frequência são ambientes dinâmicos instáveis, sujeitos ao agrupamento de trens (\textit{train bunching}) e à saturação de plataformas. Abordagens convencionais de despacho automatizado assumem que incorporar grandes volumes de telemetria histórica e APIs externas melhora a tomada de decisão. Este artigo aplica a disciplina de Sinais de Contexto Mínimo (MCS) ao controle de tráfego metroviário sob restrições explícitas de latência, custo e interpretabilidade. Formulamos um modelo matemático de duas camadas que separa a planta física estocástica do ambiente de decisão, projetando sinais de alta dimensão em um núcleo esparso de quatro invariantes físicos: intervalos entre trens à frente e atrás, ocupação da estação a jusante e um indicador de ausência de sinal de sensores. Em uma simulação Monte Carlo de 30 sementes calibrada com dados públicos da Linha 1-Azul do Metrô de São Paulo (23 estações, teto SLA de 135 segundos), o núcleo mínimo reduziu em 87,7\% o OPEX mensal de infraestrutura e eliminou falhas por esgotamento de tempo em choques de demanda e apagões de sensores, mantendo auditabilidade determinística e expondo limites físicos diante de déficits absolutos de frota.
+
+\vspace{0.2cm}
+\noindent\textbf{Palavras-chave:} Sinais de Contexto Mínimo; Despacho Metroviário; Tempo Real; Agrupamento de Trens; Metrô de São Paulo.
+
+\vspace{0.4cm}
+
+\section*{Abstract}
+\noindent High-frequency urban rail systems are inherently unstable dynamical environments prone to train bunching and platform overcrowding. Conventional automated dispatching approaches assume that ingesting large volumes of historical telemetry and external APIs improves decision quality. This paper applies the Minimum Context Signals (MCS) decision discipline to subway traffic control under explicit latency, cost, and interpretability constraints. We formulate a two-layer mathematical framework that decouples the stochastic physical plant from the bounded decision environment, projecting high-dimensional signals onto a sparse core of four physical invariants: leading and trailing train headways, downstream station occupancy, and a sensor absence-sensitivity watchdog. In a 30-seed Monte Carlo simulation calibrated against public operational data from São Paulo Metro Line 1-Azul (23 stations, 135-second SLA ceiling), the minimal core reduced monthly infrastructure OPEX by 87.7\% and eliminated timeout failures under demand shocks and sensor blackouts, while preserving deterministic auditability and exposing physical limits under absolute fleet supply deficits.
+
+\vspace{0.2cm}
+\noindent\textbf{Keywords:} Minimum Context Signals; Subway Dispatching; Real-Time Control; Train Bunching; São Paulo Metro.
+
+\vspace{0.3cm}
+\hrule
+\vspace{0.4cm}
+
+\section{Introdução: A Ilusão de Escala nas Operações Ferroviárias Urbanas}
+
+Centros modernos de controle de transporte de massa dependem fortemente de painéis centralizados de telemetria que transmitem milhares de métricas heterogêneas em tempo real. A intuição de engenharia predominante assume que ampliar a amplitude observacional --- incorporando médias históricas de demanda de vários anos, feeds meteorológicos externos, sensores granulares de peso por carro e fluxo de varejo nas estações --- produz naturalmente um despacho de trens ótimo.
+
+Entretanto, em ambientes operacionais de tempo real, observação e ação obedecem a leis físicas fundamentalmente distintas. Conforme estabelecido no framework \textit{Minimum Context Signals} (MCS), coletar e hidratar variáveis além do limiar de suficiência contextual não gera apenas retornos decrescentes; degrada ativamente a utilidade operacional ao inflar a latência de aquisição ($\Delta t$), diluir a interpretabilidade humana e algorítmica ($I$) e introduzir dessincronização assíncrona de estado.
+
+Linhas de metrô representam um campo de provas físico ideal para o MCS porque exibem uma instabilidade intrínseca de retroalimentação positiva conhecida como \textit{train bunching} (agrupamento de trens). Quando um trem sofre um pequeno atraso, o acúmulo de passageiros nas estações a jusante aumenta proporcionalmente ao \textit{headway} decorrido. Filas maiores na plataforma prolongam o tempo de abertura de portas (\textit{dwell time}), atrasando ainda mais o trem líder enquanto permitem que o trem subsequente o alcance. Corrigir essa instabilidade exige intervenções decisivas dentro do orçamento operacional $T_{\max}$. Crucialmente, o MCS não se restringe a janelas de microssegundos ou subsegundos na sinalização: dependendo da camada de decisão, $T_{\max}$ varia de milissegundos em intertravamentos de circuitos de via a segundos, minutos ou horas em regimes de despacho de corredor e SLA onde a $k$-minimalidade é atingida. Sempre que um laço de controle trava consultando armazéns históricos externos, aguardando junções em lote ou calculando atribuições \textit{post-hoc} opacas, o estado físico da plataforma se deteriora enquanto o sistema computa, tornando previsões estatisticamente precisas operacionalmente inúteis.
+
+\section{Dinâmica da Planta Física (Camada de \textit{Ground Truth})}
+
+Em conformidade com o Princípio da Complementaridade do MCS, a arquitetura do sistema deve desacoplar estritamente a realidade física contínua (e a camada de descoberta analítica offline $S$) do núcleo de decisão operacional em tempo real ($MCS^*$). Formalizamos primeiro a dinâmica física estocástica de um corredor metroviário circular ou linear bidirecional composto por $M$ estações $E = \{1, 2, \dots, M\}$ e $K$ unidades de material rodante (trens) $V = \{1, 2, \dots, K\}$ operando em passos discretos de tempo $t \in \mathbb{N}$ de duração $\Delta \tau$.
+
+\subsection{Evolução Não Estacionária das Filas em Plataforma}
+
+Em cada estação $i \in E$, a fila latente real de passageiros $Q_i(t) \in \mathbb{R}_{\ge 0}$ evolui segundo um processo de chegada de Poisson não homogêneo com intensidade variante no tempo $\lambda_i(t)$ (passageiros por segundo) e eventos discretos de embarque:
+
+\begin{equation}
+Q_i(t + \Delta \tau) = \max\Big(0,\; Q_i(t) + \Lambda_i(t) - B_{i,v}(t)\Big)
+\end{equation}
+
+\noindent onde $\Lambda_i(t) \sim \text{Poisson}(\lambda_i(t)\Delta \tau)$ modela chegadas estocásticas de passageiros. Sob regimes nominais de operação, $\lambda_i(t)$ segue curvas diurnas suaves; sob mudanças de regime em macroescala (por exemplo, eventos em estádios, chuvas severas ou interrupções em linhas adjacentes), $\lambda_i(t)$ sofre saltos abruptos não estacionários. Quando o trem $v$ está estacionado na estação $i$ com portas abertas, o volume de embarque $B_{i,v}(t)$ é fisicamente limitado pelo tamanho da fila na plataforma, pela capacidade residual do trem e pela vazão das portas $\gamma_{\text{door}}$:
+
+\begin{equation}
+B_{i,v}(t) = \min\Big(Q_i(t),\; C_{\text{train}} - L_v(t),\; \gamma_{\text{door}} \Delta \tau\Big)
+\end{equation}
+
+\noindent onde $C_{\text{train}}$ denota a capacidade máxima de lotação (\textit{crush capacity}) do material rodante e $L_v(t)$ representa a carga atual de passageiros a bordo do trem $v$.
+
+\subsection{Acoplamento de \textit{Dwell Time} e Instabilidade de \textit{Headway}}
+
+Seja $x_v(t) \in [0, L_{\text{track}})$ a posição longitudinal contínua do trem $v$ ao longo de um corredor de extensão $L_{\text{track}}$. O tempo total de parada na estação $D_{i,v}$ (\textit{dwell time}) necessário para troca de passageiros na estação $i$ acopla-se diretamente aos volumes de embarque e desembarque ($A_{i,v}$):
+
+\begin{equation}
+D_{i,v} = d_0 + \alpha_{\text{dwell}} \cdot \big(B_{i,v} + A_{i,v}\big)
+\end{equation}
+
+\noindent onde $d_0$ é o tempo fixo mecânico de acionamento de portas e intertravamento de segurança, e $\alpha_{\text{dwell}}$ é o tempo marginal de embarque/desembarque por passageiro. Como $B_{i,v} \approx \lambda_i(t) \cdot h_v(t)$ para pequenos \textit{headways} $h_v(t)$ entre o trem $v$ e seu trem líder $v-1$, qualquer perturbação $\delta h > 0$ amplifica o \textit{dwell time} em $\Delta D \approx \alpha_{\text{dwell}} \lambda_i \delta h$. Sem intervenção delimitada e de baixa latência, pequenas variâncias de \textit{headway} propagam-se em cascata para \textit{train bunching} severo e superlotação nas plataformas.
+
+\section{Formalização do Ambiente de Decisão Metroviário (\texorpdfstring{$\mathcal{E}$}{E})}
+
+Antes de especificar qualquer modelo preditivo ou heurística de controle, a disciplina MCS exige definir o Ambiente de Decisão operacional como uma sêxtupla:
+
+\begin{equation}
+\mathcal{E} = \langle S, \mathcal{A}, \mathcal{L}_{op}, \mathcal{C}, T_{\max}, I_{\min} \rangle
+\end{equation}
+
+\subsection{Espaço Discreto de Ações Operacionais ($\mathcal{A}$)}
+
+Em cada época de decisão $t_0$ --- disparada quando o trem $v$ conclui o embarque base na estação $i$ ou se aproxima de um aparelho de mudança de via --- a política de despacho $\pi: S' \rightarrow \mathcal{A}$ seleciona uma intervenção discreta no espaço delimitado de ações:
+
+\begin{equation}
+\mathcal{A} = \{a_{\text{dispatch}},\; a_{\text{hold}},\; a_{\text{express}},\; a_{\text{inject}}\}
+\end{equation}
+
+\begin{itemize}
+    \item $a_{\text{dispatch}}$: Partida imediata após a conclusão da troca mínima de passageiros.
+    \item $a_{\text{hold}}$: Retenção do trem $v$ na plataforma $i$ por um intervalo controlado $\delta_{\text{hold}}$ para equalizar os \textit{headways} à frente e atrás.
+    \item $a_{\text{express}}$: Passagem direta pela estação a jusante $i+1$ sem abertura de portas para aliviar gargalos severos na estação $i+2$ e recuperar a regularidade da tabela.
+    \item $a_{\text{inject}}$: Injeção de uma composição reserva a partir do pátio para o corredor (incorrendo em alto custo operacional fixo).
+\end{itemize}
+
+\subsection{Partição Geométrica do Universo de Sinais ($S$)}
+
+No instante de execução $t_0$, a infraestrutura expõe um universo candidato de $n$ sinais observáveis $S = \{s_1, s_2, \dots, s_n\}$. Em relação às fronteiras de decisão $\partial \mathcal{R}_{jk}$ que separam as regiões de ação em $\mathcal{A}$, os sinais candidatos particionam-se em três classes geométricas:
+
+\begin{enumerate}
+    \item \textbf{Sinais Definidores de Fronteira ($S_{\text{core}}$ --- Invariantes Físicos):}
+    \begin{itemize}
+        \item $s_1 = h_{\text{front}}(v, t)$: \textit{Headway} temporal em tempo real para o trem líder $v-1$ (segundos).
+        \item $s_2 = h_{\text{back}}(v, t)$: \textit{Headway} temporal em tempo real para o trem seguidor $v+1$ (segundos).
+        \item $s_3 = Q_{i+1}(t) / Q_{\max}$: Razão normalizada de ocupação de passageiros na estação imediatamente a jusante.
+        \item $s_4 = L_v(t) / C_{\text{train}}$: Fator de carga normalizado de passageiros a bordo do trem $v$.
+        \item $s_5 = \Delta_{\text{sensor}}(i, t)$: \textbf{Invariante de Sensibilidade à Ausência} --- tempo decorrido desde o último pulso válido de catraca ou sensor óptico na estação $i$. Fundamentado na intuição de sobrevivência de Abraham Wald, $s_5$ impede que uma falha silenciosa de telemetria (na qual uma catraca travada reporta $Q_i = 0$) se passe por uma plataforma vazia.
+    \end{itemize}
+    \item \textbf{Sinais Moduladores de Margem ($S_{\text{margin}}$):}
+    \begin{itemize}
+        \item $s_6 = \dot{Q}_{i+1}(t)$: Primeira derivada do fluxo de entrada de passageiros na estação $i+1$, refinando decisões limítrofes próximas ao limiar de \textit{bypass} expresso.
+        \item $s_7 = B_{\text{next}}(v, t) \in \{0, 1\}$: Invariante binário de ocupação do circuito de via do bloco de sinalização a jusante.
+    \end{itemize}
+    \item \textbf{Sinais Ortogonais à Fronteira ($S_{\perp}$ --- Armadilhas de Escala):}
+    \begin{itemize}
+        \item $s_8, \dots, s_n$: Temperatura ambiente externa, médias móveis históricas de demanda de 30 dias, índices de sentimento em redes sociais, registros individuais de vibração de eixos e receitas comerciais das estações. Embora correlacionadas à demanda macro em regressões offline, essas variáveis variam paralelamente a $\partial \mathcal{R}_{jk}$; incluí-las adiciona latência de aquisição sem alterar a ação ótima $a^* \in \mathcal{A}$.
+    \end{itemize}
+\end{enumerate}
+
+\section{Perda Operacional Dependente do Tempo e Otimização Restrita}
+
+A otimização clássica de transporte avalia políticas exclusivamente pelo tempo de espera dos passageiros, assumindo silenciosamente que o estado físico subjacente $y$ permanece congelado enquanto o controlador computa. Sob o MCS, a perda operacional acopla explicitamente penalidades físicas assimétricas a uma função de degradação por latência dependente do tempo:
+
+\begin{equation}
+\mathcal{L}_{op}(a, y, \Delta t) = \mathcal{L}(a, y) + \Phi(\Delta t, y)
+\end{equation}
+
+\subsection{Perda Operacional Física de Base Assimétrica ($\mathcal{L}$)}
+
+A perda física base $\mathcal{L}(a, y)$ penaliza atrasos de passageiros, superlotação crítica de plataforma (risco de segurança de quedas na borda da plataforma), abandono de passageiros em estações puladas e dispêndio direto de frota:
+
+\begin{equation}
+\begin{aligned}
+\mathcal{L}(a, y) &= w_{\text{wait}} \sum_{i=1}^{M} Q_i(t) + w_{\text{crush}} \sum_{i=1}^{M} \mathbb{I}\big(Q_i(t) > Q_{\text{crit}}\big) \big(Q_i(t) - Q_{\text{crit}}\big)^2 \\
+&\quad + w_{\text{skip}} \, \mathbb{I}(a = a_{\text{express}}) \, Q_{i+1}(t) + w_{\text{op}} \, \mathcal{C}_{\text{action}}(a)
+\end{aligned}
+\end{equation}
+
+\noindent onde $Q_{\text{crit}}$ define o limiar físico de segurança da plataforma e $\mathbb{I}(\cdot)$ é a função indicadora. A penalidade quadrática de superlotação impõe forte assimetria de risco: evitar a saturação catastrófica da plataforma supera pequenos desvios de tabela.
+
+\subsection{Penalidade de Degradação Temporal (\texorpdfstring{$\Phi$}{Phi}) e Colapso por \textit{Timeout}}
+
+Cada sinal candidato $s_j \in S'$ incorre em uma latência de aquisição e hidratação $\tau_{\text{acq}}(s_j)$, enquanto o laço completo de decisão incorre em sobrecarga de inferência e validação humana/CCO $t_{\text{infer}}(\pi_{S'})$. Entre diferentes regimes operacionais, $\Delta t(S')$ pode variar de poucos milissegundos (primitivas locais de circuito de via) a dezenas ou centenas de segundos (junções em \textit{data warehouse} entre sistemas, chamadas a APIs externas e filas de validação cognitiva sob carga de incidentes). A latência ponta a ponta de decisão é:
+
+\begin{equation}
+\Delta t(S') = \max_{s_j \in S'} \tau_{\text{acq}}(s_j) + t_{\text{infer}}(\pi_{S'})
+\end{equation}
+
+\noindent Seguindo as condições de contorno $\Phi(0, y) = 0$ e $\lim_{\Delta t \to T_{\max}} \Phi(\Delta t, y) = \infty$, a degradação temporal é modelada como:
+
+\begin{equation}
+\Phi(\Delta t, y) = 
+\begin{cases} 
+\kappa \left(\dfrac{\Delta t}{T_{\max} - \Delta t}\right)^2 \bar{\lambda}(t), & \text{se } \Delta t < T_{\max} \\[10pt]
++\infty \;\text{(\textit{Fallback} por \textit{Timeout})}, & \text{se } \Delta t \ge T_{\max}
+\end{cases}
+\end{equation}
+
+\noindent Multiplicar pela intensidade agregada de chegada $\bar{\lambda}(t) = \frac{1}{M}\sum_{i=1}^{M} \lambda_i(t)$ captura a fragilidade do horário de pico: quando o fluxo de passageiros dispara, atrasar uma decisão de despacho degrada a estabilidade do sistema de forma superlinear. Quando $\Delta t \ge T_{\max}$, o controlador perde sua janela de atuação e reverte para uma ação padrão cega ($a_{\text{dispatch}}$), induzindo cascatas de \textit{train bunching}.
+
+\subsection{Formulação Lagrangiana Unificada de Controle}
+
+Selecionar o subconjunto ótimo de Sinais de Contexto Mínimo $MCS^* \subseteq S$ e a política $\pi_{MCS^*}$ corresponde a minimizar o lagrangiano operacional restrito:
+
+\begin{equation}
+\begin{aligned}
+\mathfrak{L}(S', \pi_{S'}) &= \mathbb{E}\Big[\mathcal{L}_{op}\big(\pi_{S'}(\text{proj}_{S'}(x)), y, \Delta t(S')\big)\Big] + \lambda_c \mathcal{C}(S') + \lambda_0 |S'| \\
+&\quad + \mu_t\big(\Delta t(S') - T_{\max}\big) + \mu_i\big(I_{\min} - i(\pi_{S'}, S')\big) \\
+&\quad + \mu_c\big(\mathcal{C}(S') - C_{\max}\big) + \mu_\epsilon\big(\Delta \mathcal{L}(S', S) - \epsilon\big)
+\end{aligned}
+\end{equation}
+
+\noindent onde $\lambda_0 > 0$ impõe esparsidade estrutural $L_0$, $\mathcal{C}(S') = \sum_{s_j \in S'} c(s_j)$ mede o custo de manutenção de infraestrutura, $\Delta \mathcal{L}(S', S) \le \epsilon$ garante invariância de ação dentro da tolerância de risco $\epsilon$, e $\mu_t, \mu_i, \mu_c, \mu_\epsilon \ge 0$ são multiplicadores duais que impõem as diretrizes operacionais rígidas.
+
+\section{Imposição Arquitetural: As Quatro Diretrizes Operacionais}
+
+Para evitar que a deriva em produção reintroduza telemetria não verificada no laço de despacho em tempo real, as restrições de otimização são endurecidas em quatro portões arquiteturais:
+
+\begin{enumerate}
+    \item \textbf{Diretriz 1 --- Interpretabilidade por Construção ($i(\pi_{S'}, S') \ge I_{\min}$):} Políticas neurais opacas e aproximadores \textit{post-hoc} (como SHAP) são banidos do caminho síncrono de controle. Em vez disso, decisões de despacho executam via \textit{Explainable Boosting Machine} (EBM) ou tabela de pontuação aditiva monotônica sobre primitivas discretizadas:
+    \begin{equation}
+    \text{Score}(a_k \mid MCS^*) = \beta_{0,k} + \sum_{s_j \in MCS^*} g_{j,k}\big(\text{bin}_j(s_j)\big)
+    \end{equation}
+    armazenadas em tabelas de consulta residentes em cache L1/L2. Cada ação de despacho executa em tempo constante $O(|MCS^*|)$ enquanto emite códigos de razão aditivos exatos e auditáveis por humanos.
+    \item \textbf{Diretriz 2 --- Teto Rígido de Latência ($\Delta t(S') \le T_{\max}$):} Junções síncronas em bancos de dados externos ou consultas a armazéns históricos são proibidas. Qualquer fluxo auxiliar que apresente picos de latência de cauda é imediatamente descartado via disjuntores (\textit{circuit breakers}), recaindo nos invariantes físicos centrais da via.
+    \item \textbf{Diretriz 3 --- Estabilidade Temporal e Histerese ($\delta$):} Para evitar oscilação de fronteira --- onde pequeno ruído de sensor próximo a $\partial \mathcal{R}_{jk}$ causa alternância rápida entre $a_{\text{hold}}$ e $a_{\text{dispatch}}$, travando aparelhos de via --- uma transição de ação ocorre se e somente se:
+    \begin{equation}
+    \text{Score}(a_{\text{new}}) - \text{Score}(a_{\text{current}}) > \delta
+    \end{equation}
+    onde $\delta > 0$ define a banda de histerese na fronteira.
+    \item \textbf{Diretriz 4 --- Camada de Responsabilização e \textit{Kill-Switch} Humano:} Todo esquema $MCS^*$ em produção opera sob um Contrato de Decisão de Sinais versionado e sob responsabilidade de uma autoridade nominal de operações. Estados fora de faixa (como mudanças de regime em macroescala onde $\Delta_{\text{sensor}}$ sinaliza apagão de telemetria ou onde manipulação de Goodhart é detectada em auditorias offline) disparam uma rota imediata de escalonamento humano.
+\end{enumerate}
+
+\section{Benchmark Reproduzível: Linha 1-Azul do Metrô de São Paulo}
+
+Para avaliar o MCS sob restrições operacionais e econômicas realistas, calibramos uma simulação discreta de corredor com parâmetros operacionais públicos da \textbf{Linha 1-Azul do Metrô de São Paulo} (Tucuruvi--Jabaquara, $M = 23$ estações, $20{,}2\text{ km}$, $K = 23$ composições de seis carros com capacidade máxima $C_{\text{train}} = 2{,}000$, \textit{headway} programado no pico $h_{\text{nom}} = 120\text{ s}$ e demanda diária $\approx 1{,}05\text{M}$). Definindo o teto de decisão como o percentil 95 do SLA de intervalo entre trens, obtém-se $T_{\max} = 135\text{ s}$, onde $\Delta t(S')$ mede a latência ponta a ponta do laço operacional de controle (ingestão de telemetria, hidratação de pipeline, validação no CCO e atuação).
+
+\subsection{Modelo Paramétrico de OPEX Mensal (\texorpdfstring{$\mathcal{C}$}{C})}
+
+Para assegurar reprodutibilidade entre redes de transporte, o custo de infraestrutura é modelado como OPEX mensal paramétrico (USD/mês, $19\text{ h/dia} \times 30\text{ dias}$) sob um teto orçamentário da camada de decisão $C_{\max} = \$1{,}500/\text{mês}$:
+\begin{equation}
+\mathcal{C}(S') = \sum_{s_j \in S'} \left( c_{\text{fixed}}(s_j) + M \cdot c_{\text{station}}(s_j) + \frac{N_{\text{dec}}}{1000} \cdot c_{\text{1k}}(s_j) \right)
+\end{equation}
+
+\begin{table}[h!]
+\centering
+\small
+\caption{Inventário Paramétrico de OPEX Mensal para a Linha 1-Azul ($M=23$ estações, $\approx 370\text{k}$ decisões/mês)}
+\vspace{0.2cm}
+\begin{tabularx}{\textwidth}{>{\bfseries}l l c c r}
+\toprule
+ID do Sinal & Primitiva de Domínio & Categoria & Latência do Laço & OPEX Mensal \\
+\midrule
+$s_1$ & \textit{Headway} do Trem Líder ($h_{\text{front}}$) & $S_{\text{core}}$ & $<1\text{ s}$ & $\$120.84$ \\
+$s_2$ & \textit{Headway} do Trem Seguidor ($h_{\text{back}}$) & $S_{\text{core}}$ & $<1\text{ s}$ & $\$120.84$ \\
+$s_3$ & Razão de Plataforma a Jusante ($Q_{i+1}/Q_{\max}$) & $S_{\text{core}}$ & $1$--$2\text{ s}$ & $\$373.10$ \\
+$s_4$ & Telemetria de Peso por Carro ($L_v/C_{\text{train}}$) & $S_{\perp}$ & $3$--$8\text{ s}$ & $\$355.30$ \\
+$s_5$ & Ausência de \textit{Heartbeat} do Sensor ($\Delta_{\text{sensor}}$) & $S_{\text{core}}$ & $<1\text{ s}$ & $\$41.42$ \\
+$s_6$ & Junção Histórica de 30 Dias em \textit{Data Warehouse} & $S_{\perp}$ & $15$--$90\text{ s}$ & $\$2{,}734.00$ \\
+$s_7$ & API Externa Clima/Eventos + GPU/SHAP & $S_{\perp}$ & $20$--$150\text{ s}$ & $\$1{,}267.40$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Divergência Empírica entre Regimes Operacionais (Monte Carlo com 30 Sementes)}
+
+Avaliar a política de contexto completo $\pi_S$ ($n=7$) contra o núcleo mínimo podado $\pi_{MCS^*}$ ($MCS^* = \{s_1, s_2, s_3, s_5\}$, $k=4$) ao longo de $N=30$ sementes de Monte Carlo (janelas de pico de 75 minutos cada) produz as seguintes distribuições operacionais (média $\pm$ desvio-padrão, com mediana de $\mathcal{L}_{op}$ para evitar distorção por cauda pesada):
+
+\begin{table}[h!]
+\centering
+\small
+\caption{Resultados Monte Carlo da Linha 1-Azul ($N=30$ sementes, $T_{\max} = 135\text{ s}$, $C_{\max} = \$1{,}500/\text{mês}$)}
+\vspace{0.2cm}
+\begin{tabularx}{\textwidth}{>{\bfseries\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{2.9cm} c c c r r}
+\toprule
+Cenário & Política & $\Delta t$ p95 (s) & Timeout (\%) & HW CV & OPEX/mês & Med.\ $\mathcal{L}_{op}$ \\
+\midrule
+Pico Nominal & Contexto Completo ($S$) & $41.0 \pm 0.9$ & $0.0 \pm 0.0$ & $0.250 \pm 0.033$ & $\$5{,}370$ & $58$ \\
+Pico Nominal & Núcleo Mínimo ($MCS^*$) & $3.2 \pm 0.0$ & $0.0 \pm 0.0$ & $0.250 \pm 0.033$ & $\$661$ & $58$ \\
+\midrule
+Choque Demanda & Contexto Completo ($S$) & $243.5 \pm 10.0$ & $23.8 \pm 1.3$ & $0.260 \pm 0.036$ & $\$5{,}345$ & $15{,}399$ \\
+Choque Demanda & Núcleo Mínimo ($MCS^*$) & $3.1 \pm 0.0$ & $0.0 \pm 0.0$ & $0.257 \pm 0.036$ & $\$661$ & $670$ \\
+\midrule
+Apagão Sensor & Contexto Completo ($S$) & $248.9 \pm 13.1$ & $24.1 \pm 1.2$ & $0.257 \pm 0.035$ & $\$5{,}369$ & $9{,}539$ \\
+Apagão Sensor & Núcleo Mínimo ($MCS^*$) & $3.2 \pm 0.0$ & $0.0 \pm 0.0$ & $0.250 \pm 0.033$ & $\$661$ & $58$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\linewidth,
+    height=5.2cm,
+    xlabel={Teto SLA $T_{\max}$ (s)},
+    ylabel={Taxa de Timeout (\%)},
+    xmin=55, xmax=245,
+    ymin=-3, ymax=80,
+    xtick={60,90,120,150,180,240},
+    grid=major,
+    grid style={dashed, gray!30},
+    legend pos=north east,
+    legend style={font=\scriptsize}
+]
+\addplot[color=primarynavy, mark=square*, thick] coordinates {
+    (60, 70.1) (90, 46.5) (120, 29.9) (135, 23.8) (150, 19.2) (180, 12.4) (240, 5.3)
+};
+\addlegendentry{Contexto Completo ($S$)}
+\addplot[color=accentteal, mark=*, thick] coordinates {
+    (60, 0.0) (90, 0.0) (120, 0.0) (135, 0.0) (150, 0.0) (180, 0.0) (240, 0.0)
+};
+\addlegendentry{Núcleo Mínimo ($MCS^*$)}
+\end{axis}
+\end{tikzpicture}
+\caption{Sensibilidade de \textit{timeout} a $T_{\max}$ (Choque de Demanda, $N=30$).}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar,
+    width=\linewidth,
+    height=5.2cm,
+    ylabel={OPEX Mensal (USD)},
+    symbolic x coords={$S$ (n=7), $MCS^*$ (k=4), $C_{\max}$},
+    xtick=data,
+    ymin=0, ymax=6200,
+    bar width=18pt,
+    nodes near coords,
+    nodes near coords style={font=\scriptsize},
+    grid=major,
+    grid style={dashed, gray!30},
+    x tick label style={font=\footnotesize}
+]
+\addplot[fill=primarynavy!80, draw=primarynavy] coordinates {
+    ($S$ (n=7), 5370) ($MCS^*$ (k=4), 661) ($C_{\max}$, 1500)
+};
+\end{axis}
+\end{tikzpicture}
+\caption{OPEX mensal vs.\ teto orçamentário $C_{\max} = \$1{,}500$.}
+\end{minipage}
+\end{figure}
+
+No regime de pico nominal, $T_{\max} = 135\text{ s}$ é grande o suficiente para que $\pi_S$ apresente zero \textit{timeouts} e alcance exatamente a mesma regularidade de \textit{headway} ($\text{HW CV} = 0{,}250 \pm 0{,}033$) que $\pi_{MCS^*}$. Contudo, $\pi_S$ viola a diretriz econômica $C_{\max}$ em $3{,}58\times$ ($\$5{,}370$ vs.\ $\$661$/mês, uma redução de $87{,}7\%$ no OPEX sob $MCS^*$) devido a varreduras síncronas em \textit{data warehouse} ($s_6$) e sobrecarga de GPU/SHAP ($s_7$). Sob choques de demanda nos grandes polos de transferência (Sé e Luz) ou apagões silenciosos de catracas, a latência de cauda empurra $\Delta t(S) \to T_{\max}$, induzindo $23{,}8$--$24{,}1\%$ de \textit{fallbacks} por \textit{timeout} e degradação explosiva em $\Phi(\Delta t, y)$, enquanto $\pi_{MCS^*}$ permanece determinístico com latência p95 de $3{,}1$--$3{,}2\text{ s}$ e $0\%$ de \textit{timeout}.
+
+\subsection{Limitações, Modos de Falha e Escopo de Aplicabilidade}
+
+Os testes de estresse empíricos na Linha 1-Azul também esclarecem as fronteiras exatas onde o MCS tem êxito e onde falha:
+
+\begin{enumerate}
+    \item \textbf{Teto de Déficit de Oferta ($a_{\text{hold}}/a_{\text{express}}$ vs.\ $a_{\text{inject}}$):} Durante o choque de demanda de $2{,}3\times$ na Sé e na Luz, $\pi_{MCS^*}$ reduz a variabilidade de \textit{headway} ($\text{HW CV}$ de $0{,}361$ para $0{,}257$), mas as filas máximas em plataforma ($1{,}274$ vs.\ $1{,}280$ passageiros) e as taxas de superlotação ($1{,}87\%$ vs.\ $1{,}95\%$) permanecem praticamente inalteradas em comparação ao despacho cego, com perda total ligeiramente maior ($930{,}8$ vs.\ $892{,}4$) pelas penalidades de pulo expresso. A poda de sinais otimiza \emph{o tempo de decisão e a regularidade}, não a capacidade física da frota; superar déficits absolutos de oferta exige acionar a injeção de trens reserva ($a_{\text{inject}}$).
+    \item \textbf{Cegueira de $\Phi(\Delta t)$ em Regime Nominal:} Quando $T_{\max}$ opera em um SLA na escala de minutos ($135\text{ s}$), a degradação temporal $\Phi$ é desprezível sob carga nominal de pico ($\mathcal{L}_{op} = 58{,}5$ vs.\ $59{,}5$). Em regimes calmos, o $MCS^*$ justifica-se principalmente pela redução de $87{,}7\%$ no OPEX mensal, simplicidade $L_0$ e auditabilidade $I_{\min}$, e não pela prevenção de \textit{timeouts}.
+    \item \textbf{Rigidez Assintótica Próxima a $T_{\max}$:} Como $\Phi(\Delta t, y) \propto (\Delta t / (T_{\max} - \Delta t))^2$, amostras isoladas de cauda logo abaixo de $T_{\max}$ provocam picos numéricos extremos (observados na varredura de sensibilidade em $T_{\max} = 150\text{ s}$). Embora útil para codificar barreiras rígidas de segurança, a otimização ou calibração contínua exige substitutos limitados ou suavizados.
+    \item \textbf{Microcalibração Sintética:} Embora geometria do corredor, tamanho de frota, capacidade máxima e \textit{headway} nominal reflitam especificações públicas da Linha 1-Azul, as intensidades de chegada por estação $\lambda_i(t)$ e as distribuições de latência cognitiva de cauda no CCO são calibradas sinteticamente em vez de extraídas de registros proprietários do centro de controle.
+\end{enumerate}
+
+\section{Conclusão}
+
+O despacho automatizado de metrôs demonstra que a inteligência operacional em tempo real é governada pela suficiência contextual, e não pela escala observacional. Ao formalizar o corredor de transporte como um Ambiente de Decisão restrito $\mathcal{E}$, separar a exploração analítica offline da execução residente em cache e penalizar a latência de aquisição diretamente dentro do funcional de perda operacional $\mathcal{L}_{op}$, o \textit{Minimum Context Signals} transforma o controle ferroviário de um frágil problema de agregação de dados em uma disciplina de engenharia rápida, interpretável e auditável.
+
+\section*{Disponibilidade de Código e Dados}
+
+O simulador discreto, o conjunto de dados calibrado das estações da Linha 1-Azul, o modelo paramétrico de OPEX mensal e as tabelas de saída Monte Carlo de 30 sementes utilizados neste estudo estão arquivados em repositório público [omitido nesta versão para preservação da revisão por pares duplo-cega].
+
+\section*{Declaração de Uso de Inteligência Artificial}
+
+Durante a preparação deste manuscrito, ferramentas de Inteligência Artificial Generativa foram utilizadas como apoio na construção dos gráficos vetoriais (\texttt{pgfplots}), na tradução técnica de material e na compilação e análise dos resultados computacionais obtidos. Todo o conteúdo, código, formulações matemáticas e conclusões foram integralmente revisados, validados e assumidos pela autoria.
+
+\vspace{0.4cm}
+\begin{thebibliography}{9}
+
+\bibitem{machado2026}
+[AUTOR(ES) OMITIDOS PARA REVISÃO DUPLO-CEGA]. \textit{Minimum Context Signals as a Decision Discipline for Real-Time Applications}. 2026.
+
+\bibitem{fisher1922}
+FISHER, R. A. On the Mathematical Foundations of Theoretical Statistics. \textit{Philosophical Transactions of the Royal Society of London, Series A}, vol. 222, pp. 309--368, 1922.
+
+\bibitem{wald1943}
+WALD, A. \textit{A Method of Estimating Plane Vulnerability Based on Damage of Survivors}. Statistical Research Group, Columbia University, CRC 432, 1943.
+
+\bibitem{wald1947}
+WALD, A. \textit{Sequential Analysis}. New York: John Wiley \& Sons, 1947.
+
+\bibitem{shannon1959}
+SHANNON, C. E. Coding Theorems for a Discrete Source with a Fidelity Criterion. \textit{IRE National Convention Record}, Part 4, pp. 142--163, 1959.
+
+\bibitem{simon1997}
+SIMON, H. A. \textit{Administrative Behavior}. 4th ed. New York: Free Press, 1997 (originalmente publicado em 1947).
+
+\bibitem{daganzo2009}
+DAGANZO, C. F. A Headway-Based Approach to Eliminate Bus Bunching: Systematic Analysis and Comparisons. \textit{Transportation Research Part B: Methodological}, vol. 43, no. 10, pp. 913--921, 2009.
+
+\bibitem{rudin2019}
+RUDIN, C. Stop Explaining Black Box Machine Learning Models for High Stakes Decisions and Use Interpretable Models Instead. \textit{Nature Machine Intelligence}, vol. 1, pp. 206--215, 2019.
+
+\bibitem{nori2019}
+NORI, H.; JENKINS, S.; KOCH, P.; CARUANA, R. InterpretML: A Unified Framework for Machine Learning Interpretability. \textit{arXiv preprint arXiv:1909.09223}, 2019.
+
+\bibitem{goodhart1984}
+GOODHART, C. A. E. Problems of Monetary Management: The UK Experience. In: \textit{Monetary Theory and Practice}. London: Palgrave, pp. 91--121, 1984.
+
+\end{thebibliography}
+
+\end{document}
