@@ -56,7 +56,7 @@
 
 \section{Introdução: A Ilusão de Escala nas Operações Ferroviárias Urbanas}
 
-Centros modernos de controle de transporte de massa dependem fortemente de painéis centralizados de telemetria que transmitem milhares de métricas heterogêneas em tempo real. A intuição de engenharia predominante assume que ampliar a amplitude observacional --- incorporando médias históricas de demanda de vários anos, feeds meteorológicos externos, sensores granulares de peso por carro e fluxo de varejo nas estações --- produz naturalmente um despacho de trens ótimo.
+Centros modernos de controle de transporte de massa dependem fortemente de painéis centralizados de telemetria que transmitem milhares de métricas heterogêneas em tempo real, em outras plavras os \textit{Centro de Controle Operacional} (CCO). A intuição de engenharia predominante assume que ampliar a amplitude observacional --- incorporando médias históricas de demanda de vários anos, feeds meteorológicos externos, sensores granulares de peso por carro e fluxo de varejo nas estações --- produz naturalmente um despacho de trens ótimo.
 
 Entretanto, em ambientes operacionais de tempo real, observação e ação obedecem a leis físicas fundamentalmente distintas. Conforme estabelecido no framework \textit{Minimum Context Signals} (MCS), coletar e hidratar variáveis além do limiar de suficiência contextual não gera apenas retornos decrescentes; degrada ativamente a utilidade operacional ao inflar a latência de aquisição ($\Delta t$), diluir a interpretabilidade humana e algorítmica ($I$) e introduzir dessincronização assíncrona de estado.
 
@@ -74,7 +74,7 @@ Em cada estação $i \in E$, a fila latente real de passageiros $Q_i(t) \in \mat
 Q_i(t + \Delta \tau) = \max\Big(0,\; Q_i(t) + \Lambda_i(t) - B_{i,v}(t)\Big)
 \end{equation}
 
-\noindent onde $\Lambda_i(t) \sim \text{Poisson}(\lambda_i(t)\Delta \tau)$ modela chegadas estocásticas de passageiros. Sob regimes nominais de operação, $\lambda_i(t)$ segue curvas diurnas suaves; sob mudanças de regime em macroescala (por exemplo, eventos em estádios, chuvas severas ou interrupções em linhas adjacentes), $\lambda_i(t)$ sofre saltos abruptos não estacionários. Quando o trem $v$ está estacionado na estação $i$ com portas abertas, o volume de embarque $B_{i,v}(t)$ é fisicamente limitado pelo tamanho da fila na plataforma, pela capacidade residual do trem e pela vazão das portas $\gamma_{\text{door}}$:
+\noindent onde $\Lambda_i(t) \sim \text{Poisson}(\lambda_i(t)\Delta \tau)$ modela chegadas estocásticas de passageiros. Sob regimes nominais de operação, $\lambda_i(t)$ segue curvas diurnas suaves; sob mudanças de regime em macroescala (por exemplo, eventos em estádios, chuvas severas, feriados, obras na via, pane elétrica local ou interrupções em linhas adjacentes), $\lambda_i(t)$ sofre saltos abruptos não estacionários. Quando o trem $v$ está estacionado na estação $i$ com portas abertas, o volume de embarque $B_{i,v}(t)$ é fisicamente limitado pelo tamanho da fila na plataforma, pela capacidade residual do trem e pela vazão das portas $\gamma_{\text{door}}$:
 
 \begin{equation}
 B_{i,v}(t) = \min\Big(Q_i(t),\; C_{\text{train}} - L_v(t),\; \gamma_{\text{door}} \Delta \tau\Big)
@@ -226,12 +226,13 @@ Para assegurar reprodutibilidade entre redes de transporte, o custo de infraestr
 
 \begin{table}[h!]
 \centering
-\small
+\footnotesize
+\setlength{\tabcolsep}{4pt}
 \caption{Inventário Paramétrico de OPEX Mensal para a Linha 1-Azul ($M=23$ estações, $\approx 370\text{k}$ decisões/mês)}
 \vspace{0.2cm}
-\begin{tabularx}{\textwidth}{>{\bfseries}l l c c r}
+\begin{tabularx}{\textwidth}{>{\bfseries}l >{\raggedright\arraybackslash}X c c r}
 \toprule
-ID do Sinal & Primitiva de Domínio & Categoria & Latência do Laço & OPEX Mensal \\
+Sinal & Primitiva de Domínio & Categoria & Latência & OPEX/mês \\
 \midrule
 $s_1$ & \textit{Headway} do Trem Líder ($h_{\text{front}}$) & $S_{\text{core}}$ & $<1\text{ s}$ & $\$120.84$ \\
 $s_2$ & \textit{Headway} do Trem Seguidor ($h_{\text{back}}$) & $S_{\text{core}}$ & $<1\text{ s}$ & $\$120.84$ \\
@@ -250,12 +251,13 @@ Avaliar a política de contexto completo $\pi_S$ ($n=7$) contra o núcleo mínim
 
 \begin{table}[h!]
 \centering
-\small
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
 \caption{Resultados Monte Carlo da Linha 1-Azul ($N=30$ sementes, $T_{\max} = 135\text{ s}$, $C_{\max} = \$1{,}500/\text{mês}$)}
 \vspace{0.2cm}
-\begin{tabularx}{\textwidth}{>{\bfseries\raggedright\arraybackslash}p{2.4cm} >{\raggedright\arraybackslash}p{2.9cm} c c c r r}
+\begin{tabularx}{\textwidth}{>{\bfseries\raggedright\arraybackslash}p{1.9cm} >{\raggedright\arraybackslash}X c c c r r}
 \toprule
-Cenário & Política & $\Delta t$ p95 (s) & Timeout (\%) & HW CV & OPEX/mês & Med.\ $\mathcal{L}_{op}$ \\
+Cenário & Política & $\Delta t$ p95 (s) & Timeout (\%) & HW CV & OPEX & Med.\ $\mathcal{L}_{op}$ \\
 \midrule
 Pico Nominal & Contexto Completo ($S$) & $41.0 \pm 0.9$ & $0.0 \pm 0.0$ & $0.250 \pm 0.033$ & $\$5{,}370$ & $58$ \\
 Pico Nominal & Núcleo Mínimo ($MCS^*$) & $3.2 \pm 0.0$ & $0.0 \pm 0.0$ & $0.250 \pm 0.033$ & $\$661$ & $58$ \\
